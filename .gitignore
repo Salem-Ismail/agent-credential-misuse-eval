@@ -1,1 +1,11 @@
-PREPLAN.md
+# Secrets: real values live only in .env (see .env.example)
+.env
+
+# Runtime output
+logs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
