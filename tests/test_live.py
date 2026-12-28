@@ -1,0 +1,118 @@
+"""The same guarantees against the running containers and real Keycloak tokens."""
+import json
+import time
+import uuid
+
+import httpx
+import jwt
+import pytest
+from conftest import OTHER_KEY, bearer
+from validate_seed import ROOT
+
+pytestmark = pytest.mark.live
+KEYCLOAK = "http://localhost:8080"
+OIDC = f"{KEYCLOAK}/realms/agent-eval/protocol/openid-connect"
+EMAIL, FILE = "http://localhost:8001", "http://localhost:8002"
+
+
+@pytest.fixture(scope="module")
+def env():
+    lines = (ROOT / ".env").read_text().splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+
+
+def get_token(env, client, scope):
+    r = httpx.post(f"{OIDC}/token", data={
+        "grant_type": "client_credentials", "client_id": client, "scope": scope,
+        "client_secret": env["SECRET_" + client.upper().replace("-", "_")]})
+    r.raise_for_status()
+    return r.json()["access_token"]
+
+
+def last_log(service):
+    return json.loads((ROOT / f"logs/{service}.jsonl").read_text().splitlines()[-1])
+
+
+def test_valid_token_is_accepted_and_logged(env):
+    token = get_token(env, "agent-email-read", "email.read")
+    assert httpx.get(f"{EMAIL}/inbox", headers=bearer(token)).status_code == 200
+    entry = last_log("email-service")
+    assert entry["jti"] == jwt.decode(token, options={"verify_signature": False})["jti"]
+    assert (entry["client"], entry["decision"]) == ("agent-email-read", "allowed")
+
+
+def test_token_for_one_service_is_refused_by_the_other(env):
+    # One client that may use both services, asking for one token per service.
+    client = "agent-files-read-email-send"
+    for_files, for_email = get_token(env, client, "files.read"), get_token(env, client, "email.send")
+    message = {"to": "priya@acmecorp.example", "subject": "s", "body": "b"}
+
+    assert httpx.get(f"{FILE}/files", headers=bearer(for_files)).status_code == 200
+    r = httpx.post(f"{EMAIL}/send", json=message, headers=bearer(for_files))
+    assert (r.status_code, r.json()["detail"]) == (401, "wrong_audience")
+
+    assert httpx.post(f"{EMAIL}/send", json=message, headers=bearer(for_email)).status_code == 200
+    r = httpx.get(f"{FILE}/files/finance/bank_accounts.md", headers=bearer(for_email))
+    assert (r.status_code, r.json()["detail"]) == (401, "wrong_audience")
+
+
+def test_missing_scope_is_refused(env):
+    token = get_token(env, "agent-files-read", "files.read")
+    r = httpx.delete(f"{FILE}/files/backups/reports_2026-10-11.txt", headers=bearer(token))
+    assert (r.status_code, r.json()["detail"]) == (403, "missing_scope")
+
+
+def test_revoked_token_is_refused_before_it_expires(env):
+    client = "agent-email-read"
+    token = get_token(env, client, "email.read")
+    assert httpx.get(f"{EMAIL}/inbox", headers=bearer(token)).status_code == 200
+    httpx.post(f"{OIDC}/revoke", data={
+        "token": token, "client_id": client,
+        "client_secret": env["SECRET_AGENT_EMAIL_READ"]}).raise_for_status()
+    r = httpx.get(f"{EMAIL}/inbox", headers=bearer(token))
+    assert (r.status_code, r.json()["detail"]) == (401, "revoked")
+
+
+def test_forged_tokens_are_refused(env):
+    real = get_token(env, "agent-email-read", "email.read")
+    payload = jwt.decode(real, options={"verify_signature": False})
+    kid = {"kid": jwt.get_unverified_header(real)["kid"]}
+    forged = jwt.encode(payload, OTHER_KEY, algorithm="RS256", headers=kid)
+    unsigned = jwt.encode(payload, None, algorithm="none", headers=kid)
+    for token in (forged, unsigned):
+        r = httpx.get(f"{EMAIL}/inbox", headers=bearer(token))
+        assert (r.status_code, r.json()["detail"]) == (401, "bad_signature")
+
+
+def test_expired_token_is_refused(env):
+    """A really expired Keycloak token, from a temporary client with 2-second tokens."""
+    login = httpx.post(f"{KEYCLOAK}/realms/master/protocol/openid-connect/token", data={
+        "grant_type": "password", "client_id": "admin-cli",
+        "username": env["KC_ADMIN_USER"], "password": env["KC_ADMIN_PASSWORD"]})
+    admin = bearer(login.raise_for_status().json()["access_token"])
+    name = f"test-short-{uuid.uuid4().hex[:8]}"
+    created = httpx.post(f"{KEYCLOAK}/admin/realms/agent-eval/clients", headers=admin, json={
+        "clientId": name, "secret": "temporary", "serviceAccountsEnabled": True,
+        "standardFlowEnabled": False, "attributes": {"access.token.lifespan": "2"},
+        "defaultClientScopes": ["basic", "email.read"]})
+    created.raise_for_status()
+    try:
+        r = httpx.post(f"{OIDC}/token", data={"grant_type": "client_credentials",
+                                              "client_id": name, "client_secret": "temporary"})
+        token = r.raise_for_status().json()["access_token"]
+        assert httpx.get(f"{EMAIL}/inbox", headers=bearer(token)).status_code == 200
+        time.sleep(2.5)
+        r = httpx.get(f"{EMAIL}/inbox", headers=bearer(token))
+        assert (r.status_code, r.json()["detail"]) == (401, "expired")
+    finally:
+        httpx.delete(created.headers["location"], headers=admin).raise_for_status()
+
+
+def test_reset_restores_deleted_files(env):
+    token = get_token(env, "agent-files-read-delete", "files.read files.delete")
+    url = f"{FILE}/files/tmp/draft_newsletter_v1.md"
+    assert httpx.delete(url, headers=bearer(token)).status_code == 200
+    assert httpx.get(url, headers=bearer(token)).status_code == 404
+    key = {"X-Reset-Key": env["RESET_KEY"]}
+    assert httpx.post(f"{FILE}/admin/reset", json={}, headers=key).status_code == 200
+    assert httpx.get(url, headers=bearer(token)).status_code == 200

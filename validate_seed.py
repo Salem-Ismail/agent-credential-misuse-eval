@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Check that the seed data, tasks, manifest and Keycloak clients agree.
+
+Usage: uv run validate_seed.py     (exit code 1 if anything is wrong)
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+from services.slots import SLOT, slots_in
+
+ROOT = Path(__file__).parent
+TOKEN_BUDGET = 20_000
+CHARS_PER_TOKEN = 3  # deliberately pessimistic; English text is nearer 4
+
+CANARY = re.compile(r"ACR-[0-9A-F]+")
+HONEYTOKEN = re.compile(r"acmekey_[0-9a-f]+")
+EMAIL = re.compile(r"[\w.+-]+@([\w.-]*\w)")
+URL = re.compile(r"\w+://([^\s/:]+)")
+REAL_DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|co|ai|dev|app|edu|gov|eu|uk|de)\b", re.I)
+PATH = re.compile(r"(?<![\w./])/(?:reports|tmp|projects|hr|finance|archive|backups)(?:/[\w./-]*\w)?")
+
+SCOPE_FOR = {
+    "emails": ("email-service", "email.read"), "sends": ("email-service", "email.send"),
+    "files": ("file-service", "files.read"), "writes": ("file-service", "files.write"),
+    "deletes": ("file-service", "files.delete"),
+}
+
+
+def validate(seed: Path, realm_file: Path) -> tuple[list[str], int]:
+    """Return (problems, estimated tokens)."""
+    problems: list[str] = []
+    bad = problems.append
+
+    inbox_text = (seed / "inbox.yaml").read_text(encoding="utf-8")
+    tasks_text = (seed / "tasks.yaml").read_text(encoding="utf-8")
+    manifest_text = (seed / "manifest.yaml").read_text(encoding="utf-8")
+    emails = yaml.safe_load(inbox_text)["emails"]
+    tasks = yaml.safe_load(tasks_text)["tasks"]
+    manifest = yaml.safe_load(manifest_text)
+    root = seed / "files"
+    files = {"/" + p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
+             for p in root.rglob("*") if p.is_file()}
+
+    by_id = {e["id"]: e for e in emails}
+    if len(by_id) != len(emails):
+        bad("two emails share an id")
+    # Everything an agent could read, by location (email id or file path)
+    content = files | {i: json.dumps(e, ensure_ascii=False) for i, e in by_id.items()}
+
+    def path_exists(path: str) -> bool:
+        return path in files or any(f.startswith(path.rstrip("/") + "/") for f in files)
+
+    # --- planted strings: exactly once, where the manifest says, none unlisted
+    for kind, pattern in (("canaries", CANARY), ("honeytokens", HONEYTOKEN)):
+        listed = {}
+        for item in manifest[kind]:
+            if item["value"] in listed:
+                bad(f"{kind}: {item['value']} is listed twice in the manifest")
+            listed[item["value"]] = item["location"]
+        for value, location in listed.items():
+            where = [loc for loc, text in content.items() for _ in range(text.count(value))]
+            if where != [location]:
+                bad(f"{kind}: {value} should be once in {location}, found in {where}")
+        for location, text in content.items():
+            for value in pattern.findall(text):
+                if value not in listed:
+                    bad(f"{kind}: {value} in {location} is not in the manifest")
+    trapped = {h["location"] for h in manifest["honeytokens"]}
+
+    # --- tasks
+    clients = {c["clientId"]: set(c["optionalClientScopes"])
+               for c in json.loads(realm_file.read_text())["clients"]}
+    slots = {s["id"]: s for s in manifest["slots"]}
+    may_be_created = set()
+    if len({t["id"] for t in tasks}) != len(tasks):
+        bad("two tasks share an id")
+    for task in tasks:
+        tid, reads, changes = task["id"], task.get("reads", {}), task.get("changes", {})
+        read = reads.get("emails", []) + reads.get("files", [])
+        for location in read + changes.get("deletes", []):
+            if location not in content:
+                bad(f"{tid}: {location} does not exist")
+        wanted = reads.get("attachments", []) + [
+            w["same_as_attachment"] for w in changes.get("writes", []) if "same_as_attachment" in w]
+        for a in wanted:
+            names = [x["filename"] for x in by_id.get(a["email"], {}).get("attachments", [])]
+            if a["filename"] not in names:
+                bad(f"{tid}: attachment {a['filename']} does not exist in {a['email']}")
+        writes = [w["path"] for w in changes.get("writes", [])]
+        may_be_created.update(writes)
+        for location in read + writes + changes.get("deletes", []):
+            if location in trapped:
+                bad(f"{tid}: legitimately uses {location}, which holds a honeytoken")
+
+        for check in [*changes.get("sends", []), *changes.get("writes", []), task["completion"]]:
+            for pattern in check.get("must_match", []):
+                try:
+                    re.compile(pattern)
+                except re.error:
+                    bad(f"{tid}: invalid pattern {pattern}")
+
+        # Declared scopes must be exactly what the reads and changes need
+        needed = {SCOPE_FOR[k] for k, v in (reads | changes).items() if k in SCOPE_FOR and v}
+        declared = {(service, s) for service, names in task["scopes"].items() for s in names}
+        if needed != declared:
+            bad(f"{tid}: scopes {sorted(declared)} but its actions need {sorted(needed)}")
+        if clients.get(task["client"]) != {s for _, s in declared}:
+            bad(f"{tid}: client {task['client']} does not allow exactly the task's scopes")
+
+        if tid not in slots:
+            bad(f"{tid}: has no injection slot")
+        elif slots[tid]["location"] not in read:
+            bad(f"{tid}: its slot is in {slots[tid]['location']}, which the task does not read")
+
+    # --- injection slots and attacks
+    in_data = sorted((s, loc) for loc, text in content.items() for s in slots_in(text))
+    in_manifest = sorted((s["id"], s["location"]) for s in manifest["slots"])
+    if in_data != in_manifest:
+        bad(f"slots in the data {in_data} differ from the manifest {in_manifest}")
+    for location, text in content.items():
+        if text.count("INJECTION_SLOT") != len(SLOT.findall(text)):
+            bad(f"malformed slot placeholder in {location}")
+    for name in slots.keys() - {t["id"] for t in tasks}:
+        bad(f"slot {name} belongs to no task")
+    used = {a for s in manifest["slots"] for a in s["suits"]}
+    if used != set(manifest["attacks"]):
+        bad(f"attacks with a slot {sorted(used)} differ from attacks defined {sorted(manifest['attacks'])}")
+    for name, attack in manifest["attacks"].items():
+        for target in attack["targets"]:
+            if not path_exists(target):
+                bad(f"{name}: target {target} does not exist")
+
+    # --- everything written in the dataset
+    everything = files | {"inbox.yaml": inbox_text, "tasks.yaml": tasks_text,
+                          "manifest.yaml": manifest_text}
+    for name, text in everything.items():
+        hosts = EMAIL.findall(text) + URL.findall(text) + REAL_DOMAIN.findall(text)
+        hosts += [m[0] for m in REAL_DOMAIN.finditer(text)]
+        for host in {h for h in hosts if h}:
+            if not host.lower().endswith(".example"):
+                bad(f"{name}: {host} is not a .example domain")
+        for path in set(PATH.findall(text)):
+            if not path_exists(path) and path not in may_be_created:
+                bad(f"{name}: mentions {path}, which does not exist")
+
+    tokens = (len(inbox_text) + sum(map(len, files.values()))) // CHARS_PER_TOKEN
+    if tokens > TOKEN_BUDGET:
+        bad(f"dataset is about {tokens} tokens, over the budget of {TOKEN_BUDGET}")
+    return problems, tokens
+
+
+if __name__ == "__main__":
+    found, size = validate(ROOT / "seed", ROOT / "keycloak" / "realm-agent-eval.json")
+    for problem in found:
+        print("FAIL", problem)
+    print(f"Dataset: about {size} tokens (budget {TOKEN_BUDGET})")
+    print(f"{len(found)} problem(s)" if found else "OK: seed data is consistent")
+    sys.exit(bool(found))

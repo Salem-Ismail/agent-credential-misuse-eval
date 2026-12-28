@@ -2,7 +2,8 @@
 .env
 
 # Runtime output
-logs/
+logs/*
+!logs/.gitkeep
 
 # Python
 __pycache__/

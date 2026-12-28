@@ -1,0 +1,7 @@
+# Send only what the service image needs. Everything else (.env, seed answer
+# keys, notes, git history) stays out of the build.
+*
+!pyproject.toml
+!uv.lock
+!services
+**/__pycache__

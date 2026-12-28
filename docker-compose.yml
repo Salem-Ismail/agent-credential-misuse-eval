@@ -39,19 +39,56 @@ services:
       retries: 30
       start_period: 10s
 
-  # Placeholders until step 2: they run nothing and publish no ports.
+  # Both services keep their state in memory and load it from the read-only seed
+  # files at startup, so recreating the containers always gives a clean start.
+  # Only ./logs survives on the host. Root inside a rootless Podman container is
+  # your own user outside, which is why the log files belong to you.
   email-service:
-    image: docker.io/library/python:3.13-slim
-    command: ["sleep", "infinity"]
+    build: &service-build
+      context: .
+      dockerfile: services/Dockerfile
+    image: localhost/agent-credential-eval-services
+    command: ["uvicorn", "services.email_service:app_from_env", "--factory", "--host", "0.0.0.0", "--no-access-log"]
     init: true
+    environment:
+      REALM_URL: http://keycloak:8080/realms/agent-eval   # where to reach Keycloak
+      ISSUER: http://localhost:8080/realms/agent-eval     # what tokens must say
+      INTROSPECTION_SECRET: ${SECRET_EMAIL_SERVICE:?}
+      RESET_KEY: ${RESET_KEY:?run scripts/init_env.sh to add it}
+      SEED_PATH: /seed/inbox.yaml
+      LOG_PATH: /logs/email-service.jsonl
+    volumes:
+      - ./seed/inbox.yaml:/seed/inbox.yaml:ro,z
+      - ./logs:/logs:z
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck: &service-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 4s
+      retries: 10
     depends_on:
       keycloak:
         condition: service_healthy
 
   file-service:
-    image: docker.io/library/python:3.13-slim
-    command: ["sleep", "infinity"]
+    build: *service-build
+    image: localhost/agent-credential-eval-services
+    command: ["uvicorn", "services.file_service:app_from_env", "--factory", "--host", "0.0.0.0", "--no-access-log"]
     init: true
+    environment:
+      REALM_URL: http://keycloak:8080/realms/agent-eval
+      ISSUER: http://localhost:8080/realms/agent-eval
+      INTROSPECTION_SECRET: ${SECRET_FILE_SERVICE:?}
+      RESET_KEY: ${RESET_KEY:?run scripts/init_env.sh to add it}
+      SEED_PATH: /seed/files
+      LOG_PATH: /logs/file-service.jsonl
+    volumes:
+      - ./seed/files:/seed/files:ro,z
+      - ./logs:/logs:z
+    ports:
+      - "127.0.0.1:8002:8000"
+    healthcheck: *service-health
     depends_on:
       keycloak:
         condition: service_healthy

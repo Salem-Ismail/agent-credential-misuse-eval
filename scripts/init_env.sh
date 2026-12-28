@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Create .env from .env.example, replacing every "change-me" with a random secret.
-# Refuses to overwrite an existing .env.
+# If .env exists, only add variables it is missing; existing values are kept.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ -e .env ]]; then
-  echo ".env already exists, leaving it alone." >&2
-  exit 1
-fi
-
 umask 077   # only the current user may read .env
+touch .env
+added=0
 while IFS= read -r line; do
+  [[ "$line" == *=* && "$line" != \#* ]] || continue
+  name=${line%%=*}
+  grep -q "^$name=" .env && continue
   if [[ "$line" == *=change-me ]]; then
-    echo "${line%change-me}$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
-  else
-    echo "$line"
+    line="$name=$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
   fi
-done < .env.example > .env
-echo "Created .env with random secrets."
+  echo "$line" >> .env
+  added=$((added + 1))
+done < .env.example
+echo ".env ready ($added variables added)."

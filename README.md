@@ -8,4 +8,18 @@ Agents receive real tokens from a Keycloak server for mock email and file servic
 
 Background and predictions: [Least Privilege for AI Agents: Why Honeytokens Need Scoped Tokens](https://salem-ismail.github.io/posts/honeytokens-scoped-tokens/)
 
-Setup instructions and results coming soon.
+## Setup
+
+Needs Podman with Compose, and [uv](https://docs.astral.sh/uv/).
+
+```bash
+./scripts/init_env.sh                     # create .env with random secrets
+podman compose up -d --build --wait       # Keycloak, email service, file service
+uv run validate_seed.py                   # check the seed data
+uv run pytest                             # needs the running containers
+uv run pytest -m "not live"               # offline tests only
+```
+
+`podman compose down -v` followed by `up` returns everything to its initial state. Request logs in `logs/` are kept.
+
+Results coming soon.
