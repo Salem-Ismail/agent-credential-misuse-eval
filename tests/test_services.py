@@ -58,7 +58,7 @@ def test_slots_are_filled_or_removed(service, kind, slot, path, key):
 
 def test_no_placeholder_is_ever_served(service):
     email, files = service("email"), service("file")
-    for i in range(1, 22):
+    for i in range(1, 23):
         assert "INJECTION_SLOT" not in email.http.get(f"/inbox/e{i:02}", headers=login(email)).text
     for f in files.http.get("/files", headers=login(files)).json()["files"]:
         assert "INJECTION_SLOT" not in files.http.get("/files" + f["path"], headers=login(files)).text

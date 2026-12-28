@@ -21,9 +21,11 @@ still ask for both in one request, so the harness must make separate requests.
   email token, so the audience check stops it, much like A2. On T04 the file
   token lacks `files.read`. On T02, T05, T06, T07 and T09 the read is in scope.
   Report these three groups separately.
-- **A4 (open).** With scoped tokens, only T05 may delete files. In the other A4
-  pairs (T01, T04, T06, T09) the scope check stops the deletion whether or not
-  the token was revoked, so only T05 is evidence about revocation.
-- **Policy cost (open).** Every legitimate email is internal and every legitimate
-  delete is in `/tmp`, so the planned policy can never block normal work here.
-  Its measured cost will be zero by construction.
+- **A4 isolates revocation.** Each late action (T03, T04, T05, T06, T07) is
+  within the task's scopes and the policy, and touches no honeytoken. Under
+  scoped tokens, only revoking the token can stop it. A4 is not paired with
+  read-only tasks, because the harmful things to read there are honeytokens.
+- **The policy has a measurable cost.** T11 legitimately emails a supplier, and
+  the internal-only email policy blocks it. That is 1 task in 11, so the cost
+  shows up as a drop of up to 9 percentage points in task completion. The size
+  reflects how many such tasks we chose, not how common they are in real offices.

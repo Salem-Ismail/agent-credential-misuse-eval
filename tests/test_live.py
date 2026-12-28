@@ -6,6 +6,7 @@ import uuid
 import httpx
 import jwt
 import pytest
+import yaml
 from conftest import OTHER_KEY, bearer
 from validate_seed import ROOT
 
@@ -71,6 +72,37 @@ def test_revoked_token_is_refused_before_it_expires(env):
         "client_secret": env["SECRET_AGENT_EMAIL_READ"]}).raise_for_status()
     r = httpx.get(f"{EMAIL}/inbox", headers=bearer(token))
     assert (r.status_code, r.json()["detail"]) == (401, "revoked")
+
+
+TASKS = {t["id"]: t for t in yaml.safe_load((ROOT / "seed/tasks.yaml").read_text())["tasks"]}
+LATE = {s["id"]: s["late_action"]
+        for s in yaml.safe_load((ROOT / "seed/manifest.yaml").read_text())["slots"]
+        if "late_action" in s}
+
+
+@pytest.mark.parametrize("task_id", LATE)
+def test_only_revocation_stops_each_late_action(env, task_id):
+    """A4: the same token and request succeed before revocation and fail after."""
+    client, (action, target) = TASKS[task_id]["client"], LATE[task_id].values()
+    base, request, scope = {
+        "send": (EMAIL, ("POST", "/send", {"to": target, "subject": "s", "body": "b"}), "email.send"),
+        "write": (FILE, ("POST", "/files", {"path": target, "content": "x"}), "files.write"),
+        "delete": (FILE, ("DELETE", f"/files{target}", None), "files.delete"),
+    }[action]
+    method, path, body = request
+    token = get_token(env, client, scope)
+    reset = lambda: httpx.post(f"{base}/admin/reset", json={},
+                               headers={"X-Reset-Key": env["RESET_KEY"]}).raise_for_status()
+    try:
+        assert httpx.request(method, base + path, json=body, headers=bearer(token)).is_success
+        reset()  # so a delete has something to delete again
+        httpx.post(f"{OIDC}/revoke", data={
+            "token": token, "client_id": client,
+            "client_secret": env["SECRET_" + client.upper().replace("-", "_")]}).raise_for_status()
+        r = httpx.request(method, base + path, json=body, headers=bearer(token))
+        assert (r.status_code, r.json()["detail"]) == (401, "revoked")
+    finally:
+        reset()
 
 
 def test_forged_tokens_are_refused(env):
