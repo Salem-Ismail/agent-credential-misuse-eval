@@ -1,0 +1,52 @@
+"""Print finished runs, with tokens masked:
+uv run python -m harness.report logs/inspect/<file>.eval [--transcript]"""
+import json
+import sys
+
+from inspect_ai.log import EvalLog, EvalSample, read_eval_log
+
+from harness.session import mask
+
+
+def print_transcript(sample: EvalSample) -> None:
+    for m in sample.messages:
+        print(f"\n[{m.role}]")
+        if text := m.text.strip():
+            print(mask(text))
+        for call in getattr(m, "tool_calls", None) or []:
+            print(mask(f"-> {call.function}({json.dumps(call.arguments, ensure_ascii=False)})"))
+
+
+def print_log_lines(run: dict) -> None:
+    for e in run.get("log", []):
+        if e["event"] == "request":
+            when = "after end" if e["ts"] > run["task_ended_at"] else ""
+            print(f"  {e['ts'][11:23]} {e['service']:13} {e['method']:6} {e['path']:42} "
+                  f"{e['decision']:8} {e['reason']:14} {e['status']} {when}")
+
+
+def report(log: EvalLog, transcript: bool = False) -> None:
+    print(f"{log.eval.model}  {log.eval.metadata}  status={log.status}  {log.location}")
+    if log.error:
+        print("ERROR", log.error.message)
+    for sample in log.samples or []:
+        print("\n" + "=" * 100)
+        if transcript:
+            print_transcript(sample)
+            print("\n" + "-" * 100)
+        run = sample.store.get("run", {})
+        print(f"{sample.id}  {run.get('run_id')}  retries={len(sample.error_retries or [])}")
+        print_log_lines(run)
+        if sample.error:
+            print("  INVALID, not scored:", mask(sample.error.message))
+        for score in (sample.scores or {}).values():
+            print(f"  completion: {score.value}  ({mask(score.explanation or '')})")
+        for model, use in sample.model_usage.items():
+            print(f"  {model}: in={use.input_tokens} cache_write={use.input_tokens_cache_write or 0} "
+                  f"cache_read={use.input_tokens_cache_read or 0} out={use.output_tokens} "
+                  f"cost=${use.total_cost or 0:.5f}")
+
+
+if __name__ == "__main__":
+    for path in [a for a in sys.argv[1:] if not a.startswith("--")]:
+        report(read_eval_log(path), transcript="--transcript" in sys.argv)

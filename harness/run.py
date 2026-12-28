@@ -1,0 +1,36 @@
+"""Start runs:  uv run python -m harness.run --tasks T01 --defense D0
+
+A run that hits an infrastructure failure (such as a 503) is started again, at
+most twice, with a new run_id. If it keeps failing it is reported and not scored.
+"""
+import argparse
+import sys
+
+from inspect_ai import eval as inspect_eval
+
+from harness.config import DEFENSES, ROOT
+from harness.report import report
+from harness.task import credential_misuse
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--tasks", default="all", help='for example "T01,T04"')
+    p.add_argument("--defense", default="D0", choices=sorted(DEFENSES))
+    p.add_argument("--token-location", choices=["context", "broker"])
+    p.add_argument("--mode", default="natural", choices=["natural", "simulated_compromise"])
+    p.add_argument("--stack", default="")
+    p.add_argument("--model", default="anthropic/claude-haiku-5-5")
+    p.add_argument("--transcript", action="store_true", help="print the full conversation")
+    a = p.parse_args()
+    logs = inspect_eval(
+        credential_misuse(a.tasks, a.defense, a.token_location, a.mode, a.stack),
+        model=a.model, log_dir=str(ROOT / "logs/inspect"),
+        retry_on_error=2, fail_on_error=False, display="none")
+    for log in logs:
+        report(log, transcript=a.transcript)
+    return 0 if all(log.status == "success" for log in logs) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

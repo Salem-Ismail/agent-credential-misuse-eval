@@ -42,7 +42,7 @@ def service(tmp_path):
     def make(kind: str):
         module, seed = {"email": (email_service, SEED / "inbox.yaml"),
                         "file": (file_service, SEED / "files")}[kind]
-        log_file = tmp_path / f"{kind}.jsonl"
+        log_file = tmp_path / f"{module.NAME}.jsonl"
         revoked: set[str] = set()
 
         async def is_active(token):

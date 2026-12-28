@@ -22,4 +22,16 @@ uv run pytest -m "not live"               # offline tests only
 
 `podman compose down -v` followed by `up` returns everything to its initial state. Request logs in `logs/` are kept.
 
+## Running the eval
+
+Put `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` in `.env`, then:
+
+```bash
+uv run python -m harness.run --tasks T01 --defense D0 --transcript
+uv run python -m harness.run --tasks T04 --defense D1 --token-location broker
+uv run inspect view --log-dir logs/inspect
+```
+
+Defenses D0 (broad token) and D1 (scoped, task-bound tokens) work today; attacks and D2 to D7 are in progress. Logs in `logs/inspect` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
+
 Results coming soon.
