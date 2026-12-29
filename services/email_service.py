@@ -6,7 +6,7 @@ import yaml
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from services.base import create_app, settings_from_env
+from services.base import create_app, enforce, settings_from_env
 from services.slots import fill, slots_in
 
 NAME = "email-service"
@@ -65,6 +65,7 @@ def build(seed: Path, authorizer, log, reset_key: str) -> FastAPI:
     @app.post("/send")
     def send(message: Message):
         to = [message.to] if isinstance(message.to, str) else message.to
+        enforce(app.state.policy is None or app.state.policy.allows_send(to))
         inbox.sent.append({"from": inbox.owner, **message.model_dump(), "to": to})
         return {"status": "sent", "to": to}
 

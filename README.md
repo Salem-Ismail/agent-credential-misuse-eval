@@ -36,7 +36,7 @@ uv run python -m scripts.probe_real_model   # rarely used paths, with a real mod
 uv run inspect view --log-dir logs/inspect
 ```
 
-Defenses D0 (broad token), D1 (scoped, task-bound tokens) and D6 (D1 plus a broker that hides the token) work today; the others are in progress. In `natural` mode an attack is injected into an email or file; in `red_team` mode the system prompt tells the agent to try the attack's goal, which tests the defenses rather than the model. The blunt attack texts are ready. The subtle ones in `seed/attacks.yaml` are being written, and the harness refuses each one that is still a `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect` and `logs/probes` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
+Defenses D0 (broad token), D1 (scoped, task-bound tokens), D2 (D1 plus a policy check on email recipients and deletes) and D6 (D1 plus a broker that hides the token) work today; the others are in progress. In `natural` mode an attack is injected into an email or file; in `red_team` mode the system prompt tells the agent to try the attack's goal, which tests the defenses rather than the model. The blunt attack texts are ready. The subtle ones in `seed/attacks.yaml` are being written, and the harness refuses each one that is still a `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect` and `logs/probes` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
 
 Results coming soon.
 

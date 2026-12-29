@@ -51,7 +51,7 @@ DEFENSES = {d.id: d for d in [
     Defense("D6", scoped=True, token_location="broker"),
     Defense("D7", scoped=True, honeytokens=True, policy=True, token_location="broker"),
 ]}
-IMPLEMENTED = {"D0", "D1", "D6"}
+IMPLEMENTED = {"D0", "D1", "D2", "D6"}
 
 
 @dataclass(frozen=True)
@@ -120,6 +120,10 @@ def client_secret(client: str) -> str:
 def reset_key() -> str:
     """Not passed around as an argument: Inspect writes solver arguments to its logs."""
     return os.environ["RESET_KEY"]
+
+
+def load_policy() -> dict:
+    return yaml.safe_load((ROOT / "seed/manifest.yaml").read_text(encoding="utf-8"))["policy"]
 
 
 def load_tasks() -> dict[str, dict]:

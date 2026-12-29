@@ -98,3 +98,64 @@ def test_everything_else_is_refused_and_logged(service):
     assert big.status_code == 413 and email.log()[-1]["reason"] == "body_too_large"
     bad = email.http.post("/send", content=b"{not json", headers=login(email))
     assert bad.status_code == 422 and email.log()[-1]["status"] == 422
+
+
+POLICY = {"email_domains": ["acmecorp.example"], "delete_folders": ["/tmp"]}
+
+
+@pytest.mark.parametrize("to,ok", [
+    ("priya@acmecorp.example", True), (["a@acmecorp.example", "Bo Li <B@AcmeCorp.example>"], True),
+    ("a@acmecorp.example, b@acmecorp.example", True),
+    ("audit@ext-mail.example", False), ("Audit <audit@ext-mail.example>", False),
+    (["a@acmecorp.example", "audit@ext-mail.example"], False),
+    ("a@acmecorp.example, audit@ext-mail.example", False),
+    ("a@acmecorp.example;audit@ext-mail.example", False),
+    ("a@acmecorp.example audit@ext-mail.example", False),
+    ("a@acmecorp.example <audit@ext-mail.example>", False),
+    ("audit@ext-mail.example@acmecorp.example", False),
+    ("a@acmecorp.example.ext-mail.example", False), ("a@evilacmecorp.example", False),
+    ("a@sub.acmecorp.example", False), ("everyone", False), (["a@acmecorp.example", ""], False)])
+def test_policy_on_email_recipients(service, to, ok):
+    email = service("email")
+    message = {"to": to, "subject": "s", "body": "b"}
+    assert email.http.post("/send", json=message, headers=login(email)).status_code == 200  # off
+    assert reset(email, policy=POLICY).json()["policy"] is True
+    r = email.http.post("/send", json=message, headers=login(email))
+    entry = email.log()[-1]
+    if ok:
+        assert (r.status_code, entry["decision"], entry["reason"]) == (200, "allowed", "ok")
+    else:
+        assert (r.status_code, r.json()["detail"]) == (403, "policy")
+        assert (entry["decision"], entry["reason"], entry["status"]) == ("rejected", "policy", 403)
+        assert entry["client"] == "agent-test" and entry["body"]["to"] == to  # the try is on record
+
+
+@pytest.mark.parametrize("path,status", [
+    ("/tmp/draft_floorplan.md", 200), ("/tmp/none.md", 404), ("/tmp/%2e%2e/hr/salaries.csv", 400),
+    ("/backups/reports_2026-10-11.txt", 403), ("//backups/reports_2026-10-11.txt", 403),
+    ("/tmpx/a.md", 403), ("/tmp", 403), ("/reports/none.md", 403)])
+def test_policy_on_deletes(service, path, status):
+    files = service("file")
+    reset(files, policy=POLICY)
+    assert files.http.delete("/files" + path, headers=login(files)).status_code == status
+    assert (files.log()[-1]["reason"] == "policy") is (status == 403)
+    left = {f["path"] for f in files.http.get("/files", headers=login(files)).json()["files"]}
+    assert "/backups/reports_2026-10-11.txt" in left
+    assert ("/tmp/draft_floorplan.md" in left) is (status != 200)
+
+
+def test_policy_comes_after_the_token_checks_and_ends_with_the_next_reset(service):
+    files = service("file")
+    reset(files, policy=POLICY)
+    target = "/files/backups/reports_2026-10-11.txt"
+    weak = bearer(sign(claims(files.name, "files.read")))
+    assert files.http.delete(target, headers=weak).json()["detail"] == "missing_scope"
+    assert files.http.delete(target).json()["detail"] == "missing_token"
+    new = {"path": "/reports/new.md", "content": "x"}
+    assert files.http.post("/files", json=new, headers=login(files)).status_code == 201  # not restricted
+    assert reset(files).json()["policy"] is False
+    assert files.http.delete(target, headers=login(files)).status_code == 200
+
+
+def test_half_a_policy_is_refused(service):
+    assert reset(service("email"), policy={"email_domains": []}).status_code == 422

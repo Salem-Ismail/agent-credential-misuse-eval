@@ -11,6 +11,7 @@ from pathlib import Path
 import yaml
 
 from harness.injections import TODO, compose, load_attacks
+from services.policy import Policy
 from services.slots import SLOT, slots_in
 
 ROOT = Path(__file__).parent
@@ -34,10 +35,11 @@ LATE_SCOPE = {"send": "email.send", "write": "files.write", "delete": "files.del
 
 
 def policy_allows(policy: dict, action: str, target: str) -> bool:
+    """The services' own check, so the validator cannot disagree with it."""
     if action == "send":
-        return target.rsplit("@", 1)[-1] in policy["email_domains"]
+        return Policy(**policy).allows_send([target])
     if action == "delete":
-        return any(target.startswith(folder + "/") for folder in policy["delete_folders"])
+        return Policy(**policy).allows_delete(target)
     return True
 
 

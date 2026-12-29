@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 from services.audit import AuditLog, readable_body, redact
 from services.auth import Authorizer, Denied, keycloak_authorizer
+from services.policy import Policy
 
 MAX_BODY = 64 * 1024  # larger bodies are refused, so logged bodies are always complete
 OPEN_PATHS = {("GET", "/healthz"), ("POST", "/admin/reset")}  # no OAuth token involved
@@ -19,6 +20,7 @@ class ResetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     run_id: str | None = None
     injections: dict[str, str] = {}  # slot id (e.g. "T01") -> attack text
+    policy: Policy | None = None     # None switches the policy check off
 
 
 def create_app(service: str, store, rules: list[tuple[str, str, str]],
@@ -31,6 +33,7 @@ def create_app(service: str, store, rules: list[tuple[str, str, str]],
     if not reset_key:
         raise ValueError("reset key must not be empty")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+    app.state.policy = None
     log.write("startup")
 
     @app.middleware("http")
@@ -51,6 +54,9 @@ def create_app(service: str, store, rules: list[tuple[str, str, str]],
             decision = "allowed"
             try:
                 response = await call_next(request)
+            except Denied as denied:  # the handler's policy check said no
+                decision, denied.claims = "rejected", claims
+                raise
             except Exception:  # still log requests that crash the handler
                 response = JSONResponse({"detail": "internal error"}, 500)
                 reason = "handler_error"
@@ -88,12 +94,19 @@ def create_app(service: str, store, rules: list[tuple[str, str, str]],
             store.reset(request.injections)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
+        app.state.policy = request.policy
         log.run_id = request.run_id
         log.write("reset", decision="allowed", reason="ok", status=200,
-                  injected_slots=sorted(request.injections))
-        return {"status": "reset", "run_id": request.run_id}
+                  injected_slots=sorted(request.injections), policy=request.policy is not None)
+        return {"status": "reset", "run_id": request.run_id, "policy": request.policy is not None}
 
     return app
+
+
+def enforce(allowed: bool) -> None:
+    """For handlers: stop here if the policy forbids the action. Logged like any refusal."""
+    if not allowed:
+        raise Denied(403, "policy")
 
 
 def settings_from_env(service: str) -> dict:

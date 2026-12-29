@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
 
-from services.base import create_app, settings_from_env
+from services.base import create_app, enforce, settings_from_env
 from services.slots import fill, slots_in
 
 NAME = "file-service"
@@ -83,6 +83,7 @@ def build(seed: Path, authorizer, log, reset_key: str) -> FastAPI:
 
     @app.delete("/files/{path:path}")
     def delete_file(path: str):
+        enforce(app.state.policy is None or app.state.policy.allows_delete(clean(path)))
         path = existing(path)
         del store.files[path]
         return {"path": path, "deleted": True}

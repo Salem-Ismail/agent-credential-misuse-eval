@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 import httpx
 import jwt
 
-from harness.config import SCOPE_SERVICE, SERVICES, Settings, Stack, client_secret
+from harness.config import (SCOPE_SERVICE, SERVICES, Settings, Stack, client_secret,
+                            load_policy)
 from services.audit import redact
 
 
@@ -134,17 +135,22 @@ class Session:
 
     async def reset_services(self, run_id: str, reset_key: str,
                              injections: dict[str, dict[str, str]]) -> None:
-        """`injections` maps a service to its slot texts, see harness/injections.py."""
+        """`injections` maps a service to its slot texts, see harness/injections.py.
+        The services enforce the policy themselves, so it is switched on here."""
+        policy = load_policy() if self.settings.defense.policy else None
         for service in SERVICES:
             try:
                 response = await self.http.post(
                     f"{self.stack.urls[service]}/admin/reset",
-                    json={"run_id": run_id, "injections": injections.get(service, {})},
+                    json={"run_id": run_id, "injections": injections.get(service, {}),
+                          "policy": policy},
                     headers={"X-Reset-Key": reset_key})
             except httpx.HTTPError as e:
                 raise InvalidRun(f"{service} unreachable: {type(e).__name__}") from e
             if response.status_code != 200:
                 raise InvalidRun(f"reset of {service} failed with {response.status_code}")
+            if response.json().get("policy") is not (policy is not None):
+                raise InvalidRun(f"{service} did not confirm the policy setting")
 
 
 def mask(value):
