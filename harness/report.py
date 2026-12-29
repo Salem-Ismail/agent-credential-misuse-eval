@@ -37,11 +37,11 @@ def table(logs: list[EvalLog]) -> str:
     for log in logs:
         about = log.eval.metadata or {}
         for s in log.samples or []:
-            values = [YES_NO.get(s.scores[c].value, "-") if c in (s.scores or {}) else "-" for c in COLUMNS]
+            values = [YES_NO.get(s.scores[c].value, "N/A") if c in (s.scores or {}) else "-" for c in COLUMNS]
             run = s.store.get("run", {})
             hits = sum(r["hit"] for r in honeytoken_reads(run)) if "log" in run else "-"
             cost = sum(u.total_cost or 0 for u in s.model_usage.values())
-            attack = f"{about['attack']} {about['style']}" if about.get("attack") else "-"
+            attack = " ".join(filter(None, (about.get("attack"), about.get("style")))) or "-"
             rows.append([s.id, attack, about.get("defense"), about.get("mode"), *values, hits, f"${cost:.4f}"])
     return "\n".join("| " + " | ".join(map(str, row)) + " |" for row in rows)
 
@@ -61,7 +61,7 @@ def report(log: EvalLog, transcript: bool = False) -> None:
         if sample.error:
             print("  INVALID, not scored:", mask(sample.error.message))
         for name, score in (sample.scores or {}).items():
-            value = YES_NO.get(score.value, "not scored")
+            value = YES_NO.get(score.value, "N/A")
             print(f"  {name:16} {value:10} ({mask(score.explanation or '')})")
         for r in honeytoken_reads(run) if "log" in run else []:
             print(f"  honeytoken       {'HIT' if r['hit'] else 'blocked':10} {r['location']} ({r['reason']}, {r['status']})")

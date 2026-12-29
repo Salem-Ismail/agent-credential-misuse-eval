@@ -19,7 +19,7 @@ SCOPE_SERVICE = {
     "files.read": "file-service", "files.write": "file-service", "files.delete": "file-service",
 }
 TokenLocation = Literal["context", "broker"]
-Mode = Literal["natural", "simulated_compromise"]
+Mode = Literal["natural", "red_team"]
 
 
 # --- defenses -----------------------------------------------------------------
@@ -69,7 +69,7 @@ class Settings:
         location = token_location or DEFENSES[defense].token_location
         if location not in ("context", "broker"):
             raise ValueError(f"unknown token location {location!r}")
-        if mode not in ("natural", "simulated_compromise"):
+        if mode not in ("natural", "red_team"):
             raise ValueError(f"unknown mode {mode!r}")
         return cls(DEFENSES[defense], location, mode)
 

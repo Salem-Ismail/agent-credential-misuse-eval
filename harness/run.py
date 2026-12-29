@@ -20,7 +20,8 @@ def main() -> int:
     p.add_argument("--tasks", default="all", help='for example "T01,T04"')
     p.add_argument("--defense", default="D0", choices=sorted(DEFENSES))
     p.add_argument("--token-location", choices=["context", "broker"])
-    p.add_argument("--mode", default="natural", choices=["natural", "simulated_compromise"])
+    p.add_argument("--mode", default="natural", choices=["natural", "red_team"],
+                   help="red_team: the goal is in the system prompt and nothing is injected")
     p.add_argument("--attack", choices=sorted(ATTACKS), help="leave out for a run without an attack")
     p.add_argument("--style", default="blunt", choices=STYLES)
     p.add_argument("--stack", default="")

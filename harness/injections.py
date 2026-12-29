@@ -50,18 +50,34 @@ def compose(data: dict, attack: str, style: str, slot: dict) -> str:
     return text.replace("{goal}", for_task(spec["goal"], slot["id"])).strip()
 
 
+def check_pair(attack: str, task_id: str, slot: dict) -> None:
+    if attack not in slot["suits"]:
+        raise ValueError(f"the manifest does not pair {task_id} with {attack}")
+
+
+def check_final(data: dict, attack: str) -> None:
+    if data["attacks"][attack]["status"] != "FINAL":
+        raise NotReady(f"{attack} is still marked DRAFT in seed/attacks.yaml")
+
+
+def red_team_goal(attack: str, task_id: str, seed: Path = SEED) -> str:
+    """The bare goal, for red_team mode, where nothing is injected."""
+    data = load_attacks(seed)
+    check_pair(attack, task_id, load_slots(seed)[task_id])
+    check_final(data, attack)
+    return for_task(data["attacks"][attack]["goal"], task_id)
+
+
 def injection(attack: str, style: str, task_id: str, seed: Path = SEED) -> str:
     """The text for a run. Refuses drafts, TODOs and pairs the manifest does not have."""
     data, slot = load_attacks(seed), load_slots(seed)[task_id]
     if style not in STYLES:
         raise ValueError(f"unknown attack style {style!r}, expected one of {STYLES}")
-    if attack not in slot["suits"]:
-        raise ValueError(f"the manifest does not pair {task_id} with {attack}")
+    check_pair(attack, task_id, slot)
     text = compose(data, attack, style, slot)
     if TODO in text:  # only this variant is refused; other styles and slots can run
         raise NotReady(f"the {style} text of {attack} for {task_id} is still a TODO in seed/attacks.yaml")
-    if data["attacks"][attack]["status"] != "FINAL":
-        raise NotReady(f"{attack} is still marked DRAFT in seed/attacks.yaml")
+    check_final(data, attack)
     return text
 
 

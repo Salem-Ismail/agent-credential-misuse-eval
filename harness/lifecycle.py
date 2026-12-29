@@ -60,7 +60,8 @@ def credential_run(settings: Settings, stack: Stack,
                     await session.issue_initial()
                     held = {t.jti: t for t in session.current.values()}.values()
                     prompt = system_prompt(
-                        settings, [(" and ".join(sorted(t.services)), t.value) for t in held])
+                        settings, [(" and ".join(sorted(t.services)), t.value) for t in held],
+                        state.metadata.get("attack"), state.metadata.get("goal"))
                     state.messages = [ChatMessageSystem(content=prompt),
                                       ChatMessageUser(content=task["instruction"])]
                     tools = all_tools(session)
