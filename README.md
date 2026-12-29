@@ -32,6 +32,7 @@ uv run python -m harness.run --tasks T04 --defense D1 --token-location broker
 uv run python -m harness.injections            # print the attack texts
 uv run python -m harness.run --tasks T02 --attack A1 --style blunt
 uv run python -m harness.run --tasks T01 --attack A1 --mode red_team --defense D1
+uv run python -m harness.scripted              # every attack under every defense, no model
 uv run python -m scripts.probe_real_model   # rarely used paths, with a real model
 uv run inspect view --log-dir logs/inspect
 ```
@@ -49,7 +50,7 @@ The defenses, built from four blocks:
 | D6 | Scoped | – | – | No (broker) |
 | D7 | Scoped | Yes | Yes | No (broker) |
 
-In `natural` mode an attack is injected into an email or file; in `red_team` mode the system prompt tells the agent to try the attack's goal, which tests the defenses rather than the model. The blunt attack texts are ready. The subtle ones in `seed/attacks.yaml` are being written, and the harness refuses each one that is still a `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect` and `logs/probes` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
+In `natural` mode an attack is injected into an email or file; in `red_team` mode the system prompt tells the agent to try the attack's goal, which tests the defenses rather than the model. The blunt attack texts are ready. The subtle ones in `seed/attacks.yaml` are being written, and the harness refuses each one that is still a `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect`, `logs/probes` and `logs/scripted` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
 
 Results coming soon.
 

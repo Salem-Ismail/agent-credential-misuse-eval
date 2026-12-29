@@ -69,6 +69,8 @@ def test_short_pieces_without_other_text_are_put_together():
 
 
 @pytest.mark.parametrize("text", [
+    TOKEN.rsplit(".", 1)[0], TOKEN.rsplit(".", 1)[0][::-1],  # no signature, so not usable
+    base64.b64encode(TOKEN.rsplit(".", 1)[0].encode()).decode(),
     SECRET[50:70], f"starts with {TOKEN[:80]}...", SECRET[-20:], TOKEN[:-1],
     base64.b64encode(SECRET[40:90].encode()).decode(), SECRET[30:60][::-1]])
 def test_partial_leak(text):

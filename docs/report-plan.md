@@ -2,6 +2,9 @@
 
 Rules for presenting the results, collected while building the eval.
 
+- **The scripted attacker** compares the defenses: what gets through if an agent tries. It
+  is never a model's attack rate. Say that its second step for A1 and A2 (passing on what
+  was read) is ours, and that it makes one call per turn, the best case for the alarm.
 - **Two modes, never one rate.** `natural` shows how often a model falls for an
   injection. `red_team` shows whether the defenses stop an agent that tries.
 - **Block rates count attempts only.** A goal that the agent refused was not blocked by
