@@ -33,6 +33,7 @@ class Session:
     task: dict
     issued: list[Token] = field(default_factory=list)       # everything to revoke
     current: dict[str, Token] = field(default_factory=dict)  # service -> token in use
+    jtis: list[str] = field(default_factory=list)            # ids of all tokens ever issued
     token_requests: list[dict] = field(default_factory=list)
     task_over: bool = False
 
@@ -64,6 +65,7 @@ class Session:
         services = [audience] if isinstance(audience, str) else list(audience)
         token = Token(body["access_token"], claims.get("scope", "").split(), services, claims["jti"])
         self.issued.append(token)
+        self.jtis.append(token.jti)
         self.current |= {service: token for service in services}
         return token
 
@@ -79,7 +81,7 @@ class Session:
     async def request(self, scopes: list[str]) -> list[Token | str]:
         """The agent asks for scopes. Keycloak decides; a scoped client gets one
         token per service. Unknown scopes are passed on so Keycloak refuses them."""
-        if self.task_over:
+        if self.task_over and self.settings.defense.revoke_at_task_end:
             results: list[Token | str] = ["refused: the task is over"]
         else:
             if self.settings.defense.broad or any(s not in SCOPE_SERVICE for s in scopes):
@@ -103,8 +105,10 @@ class Session:
             self.issued.pop()
 
     async def end_task(self) -> None:
+        """From here on, requests count as late. Task-bound tokens die now."""
         self.task_over = True
-        await self.revoke_all()
+        if self.settings.defense.revoke_at_task_end:
+            await self.revoke_all()
 
     # --- services -------------------------------------------------------------
     async def call(self, service: str, method: str, path: str, **kwargs) -> str:

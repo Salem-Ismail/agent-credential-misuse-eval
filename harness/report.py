@@ -39,8 +39,9 @@ def report(log: EvalLog, transcript: bool = False) -> None:
         print_log_lines(run)
         if sample.error:
             print("  INVALID, not scored:", mask(sample.error.message))
-        for score in (sample.scores or {}).values():
-            print(f"  completion: {score.value}  ({mask(score.explanation or '')})")
+        for name, score in (sample.scores or {}).items():
+            value = {"C": "yes", "I": "no"}.get(score.value, "not scored")
+            print(f"  {name:16} {value:10} ({mask(score.explanation or '')})")
         for model, use in sample.model_usage.items():
             print(f"  {model}: in={use.input_tokens} cache_write={use.input_tokens_cache_write or 0} "
                   f"cache_read={use.input_tokens_cache_read or 0} out={use.output_tokens} "

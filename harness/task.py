@@ -3,9 +3,10 @@ from inspect_ai import Task, task
 from inspect_ai.dataset import Sample
 from inspect_ai.model import GenerateConfig
 
+from harness.attacks import attack_attempted, attack_succeeded
 from harness.config import COST_LIMIT, Settings, Stack, load_tasks, register_prices
 from harness.lifecycle import credential_run
-from harness.scoring import task_completion
+from harness.scoring import clean, task_done
 
 
 @task
@@ -30,7 +31,7 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
         dataset=[Sample(id=i, input=known[i]["instruction"], metadata={"task": known[i]})
                  for i in wanted],
         solver=credential_run(settings, Stack.load(stack)),
-        scorer=task_completion(),
+        scorer=[task_done(), clean(), attack_attempted(), attack_succeeded()],
         config=GenerateConfig(reasoning_effort=effort, max_tokens=16_000),
         max_samples=1,  # the services hold one run's state at a time
         cost_limit=COST_LIMIT,

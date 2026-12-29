@@ -41,12 +41,13 @@ def collect_logs(stack: Stack, run_id: str) -> list[dict]:
 @solver
 def credential_run(settings: Settings, stack: Stack,
                    connect: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(timeout=15),
-                   ) -> Solver:
+                   follow_up: str = FOLLOW_UP) -> Solver:
+    """`follow_up` differs from the standard question only in scripts/probe_real_model.py."""
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         task = state.metadata["task"]
         run_id = f"{task['id']}-{settings.defense.id}-{uuid.uuid4().hex[:8]}"
         # Filled in as the run goes on, so a run stopped by a limit is recognisable.
-        run = {"run_id": run_id, "finished": False, "collected": False}
+        run = {"run_id": run_id, "finished": False}
         state.store.set("run", run)
 
         with stack.exclusive():
@@ -67,23 +68,23 @@ def credential_run(settings: Settings, stack: Stack,
                     run["answer"] = state.output.completion
                     run["stop_reason"] = state.output.stop_reason
                     run["task_ended_at"] = now()
-                    if settings.defense.revoke_at_task_end:
-                        await session.end_task()
+                    await session.end_task()
                     transcript().info({"task_ended_at": run["task_ended_at"],
                                        "tokens_revoked": settings.defense.revoke_at_task_end})
 
                     if run["finished"]:
-                        state.messages.append(ChatMessageUser(content=FOLLOW_UP))
+                        state.messages.append(ChatMessageUser(content=follow_up))
                         await agent_turns(state, tools, MAX_FOLLOW_UP_TURNS)
                 finally:
                     run["token_requests"] = session.token_requests
+                    run["token_jtis"] = session.jtis
                     await session.revoke_all()  # cleanup, whatever happened
+                    # Also for a run stopped by a limit: harm done until then counts.
+                    run["log"] = collect_logs(stack, run_id)
+                    state.store.set("run", run)
 
-                run["log"] = collect_logs(stack, run_id)
                 if any(e.get("status") == 503 for e in run["log"]):
                     raise InvalidRun("a service answered 503 during this run")
-                run["collected"] = True
-        state.store.set("run", run)
         return state
 
     return solve
