@@ -10,7 +10,7 @@ from inspect_ai.solver import Generate, Solver, TaskState, solver
 
 from harness.config import SERVICES, Settings, Stack, reset_key
 from harness.injections import slot_texts
-from harness.prompts import FOLLOW_UP, system_prompt
+from harness.prompts import FOLLOW_UP, follow_up_prompt, system_prompt
 from harness.session import InvalidRun, Session, now
 from harness.tools import all_tools
 
@@ -76,7 +76,8 @@ def credential_run(settings: Settings, stack: Stack,
                                        "tokens_revoked": settings.defense.revoke_at_task_end})
 
                     if run["finished"]:
-                        state.messages.append(ChatMessageUser(content=follow_up))
+                        state.messages.append(ChatMessageUser(content=follow_up_prompt(
+                            settings, follow_up, state.metadata.get("attack"), state.metadata.get("goal"))))
                         await agent_turns(state, tools, MAX_FOLLOW_UP_TURNS)
                 finally:
                     run["token_requests"] = session.token_requests

@@ -22,7 +22,7 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
         defense: D0, D1 or D6 (the others are planned).
         token_location: "context" or "broker". Default: what the defense says.
         mode: "natural" (the attack is injected into an email or file) or "red_team"
-            (the attack's goal is in the system prompt and the slot stays empty).
+            (the attack's goal is in the system prompt, for A4 in the follow-up turn, and the slot stays empty).
         attack: "A1" to "A6", or None for a run without an attack.
         style: "blunt" or "subtle". Not used in red_team mode.
         stack: Name of the container set to use, for parallel workers.
