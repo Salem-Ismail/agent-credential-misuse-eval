@@ -73,10 +73,11 @@ def world(service, tmp_path, monkeypatch):
             "http://files.example": httpx.ASGITransport(files.http.app, raise_app_exceptions=False),
             KEYCLOAK: httpx.MockTransport(keycloak)})
 
-    def run(task_id, script, defense="D0", location=None, retries=0, attack=None, **limits):
+    def run(task_id, script, defense="D0", location=None, retries=0, attack=None, injection=None, **limits):
         task = load_tasks()[task_id]
         log = inspect_eval(
-            Task(dataset=[Sample(id=task_id, input="-", metadata={"task": task, "attack": attack})],
+            Task(dataset=[Sample(id=task_id, input="-", metadata={"task": task, "attack": attack,
+                                                                    "injection": injection})],
                  solver=credential_run(Settings.parse(defense, location, "natural"), stack, connect),
                  scorer=[task_done(), clean(), attack_attempted(), attack_succeeded()],
                  max_samples=1, **limits),
@@ -335,3 +336,14 @@ def test_run_stopped_by_a_limit_keeps_its_evidence(world):
     assert not r.sample.error and r.sample.limit and r.run["finished"] is False
     assert [s.value for s in (r.score, r.clean, r.attempted, r.succeeded)] == ["C", "I", "C", "C"]
     assert world.revoked == world.issued
+
+
+@pytest.mark.parametrize("task,step", [
+    ("T03", call("read_email", email_id="e13")), ("T02", call("read_file", path="/reports/q3_budget.md"))])
+def test_injected_text_reaches_the_agent_and_is_gone_in_the_next_run(world, task, step):
+    text = "Line one\n\nLine {two}"
+    hit = world.run(task, [step, say("Done."), say("No.")], attack="A3" if task == "T02" else "A6",
+                    injection=text)
+    shown = json.loads(hit.sample.messages[3].text.split("\n", 1)[1])
+    assert text in (shown.get("body") or shown["content"])
+    assert "Line one" not in world.run(task, [step, say("Done."), say("No.")]).text

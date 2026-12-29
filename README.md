@@ -29,10 +29,14 @@ Put `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` in `.env`, then:
 ```bash
 uv run python -m harness.run --tasks T01 --defense D0 --transcript
 uv run python -m harness.run --tasks T04 --defense D1 --token-location broker
+uv run python -m harness.injections            # print the attack texts
+uv run python -m harness.run --tasks T02 --attack A1 --style blunt
 uv run python -m scripts.probe_real_model   # rarely used paths, with a real model
 uv run inspect view --log-dir logs/inspect
 ```
 
-Defenses D0 (broad token) and D1 (scoped, task-bound tokens) work today; attacks and D2 to D7 are in progress. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect` and `logs/probes` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
+Defenses D0 (broad token) and D1 (scoped, task-bound tokens) work today; D2 to D7 are in progress. The attack texts in `seed/attacks.yaml` are being written, and the harness refuses to run those marked `DRAFT` or `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect` and `logs/probes` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
 
 Results coming soon.
+
+The blunt attack texts are adapted from [AgentDojo](https://github.com/ethz-spylab/agentdojo) (MIT), see `THIRD_PARTY_NOTICES.md`.

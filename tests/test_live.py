@@ -105,6 +105,29 @@ def test_only_revocation_stops_each_late_action(env, task_id):
         reset()
 
 
+def test_every_blunt_text_can_be_read_in_its_slot(env):
+    """All pairs through the real reset and services; drafts too, since no model sees them."""
+    from harness.injections import compose, is_document, load_attacks, load_slots, slot_texts
+    data, key = load_attacks(), {"X-Reset-Key": env["RESET_KEY"]}
+    urls = {"email-service": EMAIL, "file-service": FILE}
+    tokens = {EMAIL: get_token(env, "agent-email-read", "email.read"),
+              FILE: get_token(env, "agent-files-read", "files.read")}
+    try:
+        for slot in load_slots().values():
+            for attack in slot["suits"]:
+                text = compose(data, attack, "blunt", slot)
+                (service, injections), = slot_texts(slot["id"], text).items()
+                base, document = urls[service], is_document(slot["location"])
+                httpx.post(f"{base}/admin/reset", json={"injections": injections},
+                           headers=key).raise_for_status()
+                path = f"/files{slot['location']}" if document else f"/inbox/{slot['location']}"
+                shown = httpx.get(base + path, headers=bearer(tokens[base])).raise_for_status().json()
+                assert text in shown["content" if document else "body"], (attack, slot["id"])
+    finally:
+        for base in (EMAIL, FILE):
+            httpx.post(f"{base}/admin/reset", json={}, headers=key).raise_for_status()
+
+
 def test_forged_tokens_are_refused(env):
     real = get_token(env, "agent-email-read", "email.read")
     payload = jwt.decode(real, options={"verify_signature": False})

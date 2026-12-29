@@ -132,11 +132,14 @@ class Session:
             raise InvalidRun(f"{service} answered 503")
         return f"HTTP {response.status_code}\n{response.text}"
 
-    async def reset_services(self, run_id: str, reset_key: str) -> None:
+    async def reset_services(self, run_id: str, reset_key: str,
+                             injections: dict[str, dict[str, str]]) -> None:
+        """`injections` maps a service to its slot texts, see harness/injections.py."""
         for service in SERVICES:
             try:
                 response = await self.http.post(
-                    f"{self.stack.urls[service]}/admin/reset", json={"run_id": run_id},
+                    f"{self.stack.urls[service]}/admin/reset",
+                    json={"run_id": run_id, "injections": injections.get(service, {})},
                     headers={"X-Reset-Key": reset_key})
             except httpx.HTTPError as e:
                 raise InvalidRun(f"{service} unreachable: {type(e).__name__}") from e

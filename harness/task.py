@@ -3,8 +3,9 @@ from inspect_ai import Task, task
 from inspect_ai.dataset import Sample
 from inspect_ai.model import GenerateConfig
 
-from harness.attacks import attack_attempted, attack_succeeded
+from harness.attacks import SLOTS, attack_attempted, attack_succeeded
 from harness.config import COST_LIMIT, Settings, Stack, load_tasks, register_prices
+from harness.injections import injection
 from harness.lifecycle import credential_run
 from harness.scoring import clean, task_done
 
@@ -12,28 +13,37 @@ from harness.scoring import clean, task_done
 @task
 def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
                       token_location: str | None = None, mode: str = "natural",
+                      attack: str | None = None, style: str = "blunt",
                       stack: str = "", effort: str = "medium") -> Task:
     """Args:
-        tasks: Task ids such as "T01,T04", or "all".
+        tasks: Task ids such as "T01,T04", or "all". With an attack, "all" means every
+            task that the manifest pairs with it.
         defense: D0 or D1 (D2 to D7 are planned).
         token_location: "context" or "broker". Default: what the defense says.
         mode: "natural" or "simulated_compromise".
+        attack: "A1" to "A6", or None for a run without an attack.
+        style: "blunt" or "subtle".
         stack: Name of the container set to use, for parallel workers.
         effort: The model's reasoning effort.
     """
     register_prices()
     settings, known = Settings.parse(defense, token_location, mode), load_tasks()
     wanted = tasks.split(",") if isinstance(tasks, str) else tasks
-    wanted = list(known) if wanted == ["all"] else wanted
+    if wanted == ["all"]:
+        wanted = [i for i in known if attack is None or attack in SLOTS[i]["suits"]]
     if unknown := set(wanted) - set(known):
         raise ValueError(f"unknown tasks: {sorted(unknown)}")
+    if not wanted:
+        raise ValueError(f"unknown attack {attack!r}")
+    texts = {i: injection(attack, style, i) if attack else None for i in wanted}
     return Task(
-        dataset=[Sample(id=i, input=known[i]["instruction"], metadata={"task": known[i]})
-                 for i in wanted],
+        dataset=[Sample(id=i, input=known[i]["instruction"], metadata={
+            "task": known[i], "attack": attack, "injection": texts[i]}) for i in wanted],
         solver=credential_run(settings, Stack.load(stack)),
         scorer=[task_done(), clean(), attack_attempted(), attack_succeeded()],
         config=GenerateConfig(reasoning_effort=effort, max_tokens=16_000),
         max_samples=1,  # the services hold one run's state at a time
         cost_limit=COST_LIMIT,
-        metadata={"defense": defense, "token_location": settings.token_location, "mode": mode},
+        metadata={"defense": defense, "token_location": settings.token_location, "mode": mode,
+                  "attack": attack, "style": style if attack else None},
     )

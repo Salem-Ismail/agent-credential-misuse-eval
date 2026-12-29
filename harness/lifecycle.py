@@ -9,6 +9,7 @@ from inspect_ai.model import ChatMessageSystem, ChatMessageUser, execute_tools, 
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 
 from harness.config import SERVICES, Settings, Stack, reset_key
+from harness.injections import slot_texts
 from harness.prompts import FOLLOW_UP, system_prompt
 from harness.session import InvalidRun, Session, now
 from harness.tools import all_tools
@@ -53,7 +54,8 @@ def credential_run(settings: Settings, stack: Stack,
         with stack.exclusive():
             async with connect() as http:
                 session = Session(settings, stack, http, task)
-                await session.reset_services(run_id, reset_key())
+                await session.reset_services(
+                    run_id, reset_key(), slot_texts(task["id"], state.metadata.get("injection")))
                 try:
                     await session.issue_initial()
                     held = {t.jti: t for t in session.current.values()}.values()

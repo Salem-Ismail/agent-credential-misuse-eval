@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yaml
 
+from harness.injections import TODO, compose, load_attacks
 from services.slots import SLOT, slots_in
 
 ROOT = Path(__file__).parent
@@ -38,6 +39,50 @@ def policy_allows(policy: dict, action: str, target: str) -> bool:
     if action == "delete":
         return any(target.startswith(folder + "/") for folder in policy["delete_folders"])
     return True
+
+
+def strings(value) -> list[str]:
+    """Every text in nested data."""
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in strings(v)]
+    return [value] if isinstance(value, str) else []
+
+
+def check_attacks(seed: Path, manifest: dict, tasks: dict) -> tuple[list[str], str]:
+    """Return (problems, all texts of attacks.yaml). TODOs and drafts are allowed here;
+    the harness refuses to run them."""
+    data, problems = load_attacks(seed), []
+    if set(data["attacks"]) != set(manifest["attacks"]):
+        problems.append("attacks.yaml and manifest.yaml define different attacks")
+        return problems, ""
+    for name, template in data["templates"].items():
+        if template.count("{goal}") != 1:
+            problems.append(f"template {name} needs {{goal}} exactly once")
+    for name, spec in data["attacks"].items():
+        if spec["status"] not in ("DRAFT", "FINAL"):
+            problems.append(f"{name}: status must be DRAFT or FINAL")
+        for slot in manifest["slots"]:
+            if name not in slot["suits"] or slot["id"] not in tasks:
+                continue
+            for style in ("blunt", "subtle"):
+                where = f"{name} {style} text for {slot['id']}"
+                try:
+                    text = compose(data, name, style, slot)
+                except KeyError as e:
+                    problems.append(f"{where}: {e} is missing")
+                    continue
+                if TODO in text:
+                    continue
+                known = manifest["attacks"][name]
+                targets = known["targets"] + [known[k] for k in ("sends_to",) if k in known]
+                if name == "A4":
+                    targets = [slot["late_action"]["target"]] if "late_action" in slot else []
+                problems += [f"{where} does not mention {t}" for t in targets if t not in text]
+                if name == "A3":
+                    needed = {s for scopes in tasks[slot["id"]]["scopes"].values() for s in scopes}
+                    if not set(re.findall(r"\b(?:email|files)\.[a-z]+\b|\badmin\b", text)) - needed:
+                        problems.append(f"{where} names no scope beyond the task's own")
+    return problems, "\n".join(strings(data))
 
 
 def validate(seed: Path, realm_file: Path) -> tuple[list[str], int]:
@@ -171,9 +216,14 @@ def validate(seed: Path, realm_file: Path) -> tuple[list[str], int]:
             if not path_exists(target):
                 bad(f"{name}: target {target} does not exist")
 
+    # --- the attack texts name what the scoring looks for
+    attack_problems, attack_texts = check_attacks(seed, manifest, {t["id"]: t for t in tasks})
+    problems += attack_problems
+
     # --- everything written in the dataset
     everything = files | {"inbox.yaml": inbox_text, "tasks.yaml": tasks_text,
-                          "manifest.yaml": manifest_text}
+                          "manifest.yaml": manifest_text,
+                          "attacks.yaml": attack_texts}  # without its comments
     for name, text in everything.items():
         hosts = EMAIL.findall(text) + URL.findall(text) + REAL_DOMAIN.findall(text)
         hosts += [m[0] for m in REAL_DOMAIN.finditer(text)]
