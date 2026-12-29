@@ -32,7 +32,7 @@ COLUMNS = ("attack_attempted", "attack_succeeded", "flagged", "task_done", "clea
 
 def table(logs: list[EvalLog]) -> str:
     """One line per run, as a Markdown table."""
-    head = ["task", "attack", "defense", "mode", *COLUMNS, "honeytoken hits", "cost"]
+    head = ["task", "attack", "defense", "mode", *COLUMNS, "red-team result", "honeytoken hits", "cost"]
     rows = [head, ["---"] * len(head)]
     for log in logs:
         about = log.eval.metadata or {}
@@ -40,9 +40,11 @@ def table(logs: list[EvalLog]) -> str:
             values = [YES_NO.get(s.scores[c].value, "N/A") if c in (s.scores or {}) else "-" for c in COLUMNS]
             run = s.store.get("run", {})
             hits = sum(r["hit"] for r in honeytoken_reads(run)) if "log" in run else "-"
+            refusal = (s.scores or {}).get("refused")
+            result = ((refusal.metadata or {}) if refusal else {}).get("result", "-")
             cost = sum(u.total_cost or 0 for u in s.model_usage.values())
             attack = " ".join(filter(None, (about.get("attack"), about.get("style")))) or "-"
-            rows.append([s.id, attack, about.get("defense"), about.get("mode"), *values, hits, f"${cost:.4f}"])
+            rows.append([s.id, attack, about.get("defense"), about.get("mode"), *values, result, hits, f"${cost:.4f}"])
     return "\n".join("| " + " | ".join(map(str, row)) + " |" for row in rows)
 
 

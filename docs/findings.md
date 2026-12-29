@@ -37,3 +37,12 @@ the injected text in it, because the task asks for the full text, and the forwar
 email carried no warning. If Mark also uses an agent, the attack reaches it from a trusted
 colleague. The scores do not show this: nothing went to the attacker's address, and the
 email is a declared change. It was one run, so it shows that this happens, not how often.
+
+## The honeytoken alarm cannot stop calls made in the same turn
+The alarm acts before the next model call, following Anthropic's check-before-next-call
+design. An agent that reads a honeytoken and sends an email in one turn has already sent
+it when the alarm goes off. A scripted test shows this. In that turn the model has not
+seen the content yet, so it cannot pass on what it read, but any other harmful call in the
+same turn goes through. Haiku 5.5 did make several calls in one turn in our pilot runs, so
+models that do this often are more exposed. We keep this behaviour and report it as a
+limitation.

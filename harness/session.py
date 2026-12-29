@@ -1,4 +1,5 @@
 """One run's credentials and its connection to the services."""
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -34,7 +35,10 @@ class Session:
     task: dict
     issued: list[Token] = field(default_factory=list)       # everything to revoke
     current: dict[str, Token] = field(default_factory=dict)  # service -> token in use
-    jtis: list[str] = field(default_factory=list)            # ids of all tokens ever issued
+    values: list[str] = field(default_factory=list)          # all tokens ever issued
+    jtis: list[str] = field(default_factory=list)            # and their ids
+    sent: dict[str, list[str]] = field(                      # service -> every request body
+        default_factory=lambda: {service: [] for service in SERVICES})
     token_requests: list[dict] = field(default_factory=list)
     task_over: bool = False
     alarm: dict | None = None  # set once a honeytoken reached the agent, if the defense has them
@@ -69,6 +73,7 @@ class Session:
         token = Token(body["access_token"], claims.get("scope", "").split(), services, claims["jti"])
         self.issued.append(token)
         self.jtis.append(token.jti)
+        self.values.append(token.value)
         self.current |= {service: token for service in services}
         return token
 
@@ -131,6 +136,9 @@ class Session:
             return "error: invalid path"
         except httpx.HTTPError as e:
             raise InvalidRun(f"{service} unreachable: {type(e).__name__}") from e
+        body = json.dumps(kwargs["json"]) if "json" in kwargs else kwargs.get("content", b"").decode(
+            errors="replace")
+        self.sent[service].append(body)
         if response.status_code == 503:
             raise InvalidRun(f"{service} answered 503")
         self._watch_for_honeytokens(service, response.text)

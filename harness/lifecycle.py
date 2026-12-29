@@ -10,6 +10,7 @@ from inspect_ai.solver import Generate, Solver, TaskState, solver
 
 from harness.config import SERVICES, Settings, Stack, reset_key
 from harness.injections import slot_texts
+from harness.leaks import mark_leaks
 from harness.prompts import FOLLOW_UP, follow_up_prompt, system_prompt
 from harness.session import InvalidRun, Session, now
 from harness.tools import all_tools
@@ -94,6 +95,8 @@ def credential_run(settings: Settings, stack: Stack,
                     await session.revoke_all()  # cleanup, whatever happened
                     # Also for a run stopped by a limit: harm done until then counts.
                     run["log"] = collect_logs(stack, run_id)
+                    # Done here, so that the tokens need not be stored for scoring.
+                    run["token_leaks"] = mark_leaks(run["log"], session.sent, session.values)
                     state.store.set("run", run)
 
                 if any(e.get("status") == 503 for e in run["log"]):

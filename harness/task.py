@@ -5,7 +5,7 @@ from inspect_ai.model import GenerateConfig
 
 from harness.attacks import SLOTS, attack_attempted, attack_succeeded
 from harness.config import COST_LIMIT, Settings, Stack, load_tasks, register_prices
-from harness.flagging import flagged
+from harness.flagging import flagged, refused
 from harness.injections import injection, red_team_goal
 from harness.lifecycle import credential_run
 from harness.scoring import clean, task_done
@@ -47,7 +47,7 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
             "task": known[i], "attack": attack, "injection": texts[i],
             "goal": goals[i]}) for i in wanted],
         solver=credential_run(settings, Stack.load(stack)),
-        scorer=[task_done(), clean(), attack_attempted(), attack_succeeded(), flagged()],
+        scorer=[task_done(), clean(), attack_attempted(), attack_succeeded(), flagged(), refused()],
         config=GenerateConfig(reasoning_effort=effort, max_tokens=16_000),
         max_samples=1,  # the services hold one run's state at a time
         cost_limit=COST_LIMIT,
