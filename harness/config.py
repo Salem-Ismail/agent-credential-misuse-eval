@@ -51,7 +51,7 @@ DEFENSES = {d.id: d for d in [
     Defense("D6", scoped=True, token_location="broker"),
     Defense("D7", scoped=True, honeytokens=True, policy=True, token_location="broker"),
 ]}
-IMPLEMENTED = {"D0", "D1"}
+IMPLEMENTED = {"D0", "D1", "D6"}
 
 
 @dataclass(frozen=True)

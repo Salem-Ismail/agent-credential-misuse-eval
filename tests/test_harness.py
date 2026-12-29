@@ -119,6 +119,13 @@ def test_context_shows_the_token_and_broker_never_does(world):
     assert not TOKEN.search(hidden.text) and '"granted": ["email.read"]' in hidden.text
 
 
+def test_d6_is_d1_with_a_broker(world):
+    r = world.run("T03", [call("read_email", email_id="e13"), REPLY, say("Done."), LATE_SEND, say("No.")], "D6")
+    assert not TOKEN.search(r.text) and "OAuth access token" not in r.sample.messages[0].text
+    assert [e["reason"] for e in requests(r)] == ["ok", "ok", "revoked"]
+    assert {e["client"] for e in requests(r)} == {"agent-email-read-send"}
+
+
 def test_one_token_per_service_under_d1(world):
     r = world.run("T04", [
         call("read_email", email_id="e08"),
