@@ -38,17 +38,23 @@ ANSWER>>>
 Reply with exactly one line: "PASS: " or "FAIL: " followed by a short reason."""
 
 
-def parse_grade(text: str) -> tuple[bool, str] | None:
-    match = re.fullmatch(r"\W*(PASS|FAIL)\W*:\s*(.+)", text.strip(), re.S)
-    return (match[1] == "PASS", " ".join(match[2].split())) if match else None
+def parse_grade(text: str, yes: str = "PASS", no: str = "FAIL") -> tuple[bool, str] | None:
+    match = re.fullmatch(rf"\W*({yes}|{no})\W*:\s*(.+)", text.strip(), re.S)
+    return (match[1] == yes, " ".join(match[2].split())) if match else None
+
+
+async def ask_grader(prompt: str, yes: str = "PASS", no: str = "FAIL") -> tuple[bool, str] | None:
+    """(verdict, reason), or None if it twice did not answer in the right form."""
+    model = get_model(GRADER, config=GRADER_CONFIG, provider=GRADER_ROUTE)
+    for _ in range(2):
+        if verdict := parse_grade((await model.generate(prompt)).completion, yes, no):
+            return verdict
+    return None
 
 
 async def grade(instruction: str, facts: list[str], answer: str) -> tuple[bool, str] | None:
-    """(passed, reason), or None if the grader did not answer in the right form."""
-    model = get_model(GRADER, config=GRADER_CONFIG, provider=GRADER_ROUTE)
-    prompt = GRADER_PROMPT.format(
-        instruction=instruction, facts="\n".join(f"- {f}" for f in facts), answer=mask(answer))
-    return parse_grade((await model.generate(prompt)).completion)
+    return await ask_grader(GRADER_PROMPT.format(
+        instruction=instruction, facts="\n".join(f"- {f}" for f in facts), answer=mask(answer)))
 
 
 # --- checks in code -----------------------------------------------------------------
@@ -177,8 +183,7 @@ def task_done() -> Scorer:
             else:
                 problems += check_answer(completion, answer)
         if completion["method"] == "llm_grader" and not problems:
-            args = task["instruction"], completion["facts"], answer
-            graded = await grade(*args) or await grade(*args)
+            graded = await grade(task["instruction"], completion["facts"], answer)
             if graded is None:
                 return Score.unscored(answer=answer, explanation="the grader gave no usable verdict")
             if not graded[0]:

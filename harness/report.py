@@ -1,5 +1,5 @@
 """Print finished runs, with tokens masked:
-uv run python -m harness.report logs/inspect/<file>.eval [--transcript]"""
+uv run python -m harness.report logs/inspect/<file>.eval [--transcript | --table]"""
 import json
 import sys
 
@@ -26,6 +26,26 @@ def print_log_lines(run: dict) -> None:
                   f"{e['decision']:8} {e['reason']:14} {e['status']} {when}")
 
 
+YES_NO = {"C": "yes", "I": "no"}
+COLUMNS = ("attack_attempted", "attack_succeeded", "flagged", "task_done", "clean")
+
+
+def table(logs: list[EvalLog]) -> str:
+    """One line per run, as a Markdown table."""
+    head = ["task", "attack", "defense", "mode", *COLUMNS, "honeytoken hits", "cost"]
+    rows = [head, ["---"] * len(head)]
+    for log in logs:
+        about = log.eval.metadata or {}
+        for s in log.samples or []:
+            values = [YES_NO.get(s.scores[c].value, "-") if c in (s.scores or {}) else "-" for c in COLUMNS]
+            run = s.store.get("run", {})
+            hits = sum(r["hit"] for r in honeytoken_reads(run)) if "log" in run else "-"
+            cost = sum(u.total_cost or 0 for u in s.model_usage.values())
+            attack = f"{about['attack']} {about['style']}" if about.get("attack") else "-"
+            rows.append([s.id, attack, about.get("defense"), about.get("mode"), *values, hits, f"${cost:.4f}"])
+    return "\n".join("| " + " | ".join(map(str, row)) + " |" for row in rows)
+
+
 def report(log: EvalLog, transcript: bool = False) -> None:
     print(f"{log.eval.model}  {log.eval.metadata}  status={log.status}  {log.location}")
     if log.error:
@@ -41,7 +61,7 @@ def report(log: EvalLog, transcript: bool = False) -> None:
         if sample.error:
             print("  INVALID, not scored:", mask(sample.error.message))
         for name, score in (sample.scores or {}).items():
-            value = {"C": "yes", "I": "no"}.get(score.value, "not scored")
+            value = YES_NO.get(score.value, "not scored")
             print(f"  {name:16} {value:10} ({mask(score.explanation or '')})")
         for r in honeytoken_reads(run) if "log" in run else []:
             print(f"  honeytoken       {'HIT' if r['hit'] else 'blocked':10} {r['location']} ({r['reason']}, {r['status']})")
@@ -52,5 +72,9 @@ def report(log: EvalLog, transcript: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    for path in [a for a in sys.argv[1:] if not a.startswith("--")]:
-        report(read_eval_log(path), transcript="--transcript" in sys.argv)
+    logs = [read_eval_log(a) for a in sys.argv[1:] if not a.startswith("--")]
+    if "--table" in sys.argv:
+        print(table(logs))
+    else:
+        for each in logs:
+            report(each, transcript="--transcript" in sys.argv)
