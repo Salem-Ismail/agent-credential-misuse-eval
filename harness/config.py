@@ -51,7 +51,6 @@ DEFENSES = {d.id: d for d in [
     Defense("D6", scoped=True, token_location="broker"),
     Defense("D7", scoped=True, honeytokens=True, policy=True, token_location="broker"),
 ]}
-IMPLEMENTED = {"D0", "D1", "D2", "D6"}
 
 
 @dataclass(frozen=True)
@@ -64,8 +63,6 @@ class Settings:
     def parse(cls, defense: str, token_location: str | None, mode: str) -> "Settings":
         if defense not in DEFENSES:
             raise ValueError(f"unknown defense {defense!r}, expected one of {sorted(DEFENSES)}")
-        if defense not in IMPLEMENTED:
-            raise NotImplementedError(f"{defense} is planned but not implemented yet")
         location = token_location or DEFENSES[defense].token_location
         if location not in ("context", "broker"):
             raise ValueError(f"unknown token location {location!r}")
@@ -122,8 +119,17 @@ def reset_key() -> str:
     return os.environ["RESET_KEY"]
 
 
+def load_manifest() -> dict:
+    return yaml.safe_load((ROOT / "seed/manifest.yaml").read_text(encoding="utf-8"))
+
+
 def load_policy() -> dict:
-    return yaml.safe_load((ROOT / "seed/manifest.yaml").read_text(encoding="utf-8"))["policy"]
+    return load_manifest()["policy"]
+
+
+def load_honeytokens() -> dict[str, str]:
+    """The planted strings and where each one is."""
+    return {h["value"]: h["location"] for h in load_manifest()["honeytokens"]}
 
 
 def load_tasks() -> dict[str, dict]:

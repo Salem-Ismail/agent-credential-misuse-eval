@@ -63,6 +63,8 @@ def report(log: EvalLog, transcript: bool = False) -> None:
         for name, score in (sample.scores or {}).items():
             value = YES_NO.get(score.value, "N/A")
             print(f"  {name:16} {value:10} ({mask(score.explanation or '')})")
+        if alarm := run.get("alarm"):
+            print(f"  honeytoken alarm at {alarm['ts'][11:23]}: run stopped, tokens revoked")
         for r in honeytoken_reads(run) if "log" in run else []:
             print(f"  honeytoken       {'HIT' if r['hit'] else 'blocked':10} {r['location']} ({r['reason']}, {r['status']})")
         for model, use in sample.model_usage.items():

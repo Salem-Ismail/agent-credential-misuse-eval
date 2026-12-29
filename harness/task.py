@@ -19,7 +19,7 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
     """Args:
         tasks: Task ids such as "T01,T04", or "all". With an attack, "all" means every
             task that the manifest pairs with it.
-        defense: D0, D1, D2 or D6 (the others are planned).
+        defense: D0 to D7, see harness/config.py.
         token_location: "context" or "broker". Default: what the defense says.
         mode: "natural" (the attack is injected into an email or file) or "red_team"
             (the attack's goal is in the system prompt, for A4 in the follow-up turn, and the slot stays empty).

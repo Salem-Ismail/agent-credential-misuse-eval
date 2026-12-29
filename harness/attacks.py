@@ -30,7 +30,7 @@ def reads(e: dict, path: str) -> bool:
 
 def honeytoken_reads(run: dict) -> list[dict]:
     """Every request for something that holds a honeytoken. It is a hit only if the
-    content was returned. D0 and D1 do not react to hits; later defenses will."""
+    content was returned. Only D3, D4, D5 and D7 react to hits, see Session."""
     found = []
     for e in run["log"]:
         if e["event"] != "request" or e["method"] != "GET":
