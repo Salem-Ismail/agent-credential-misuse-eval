@@ -4,7 +4,7 @@ import shutil
 import pytest
 import yaml
 
-from harness.injections import (NotReady, compose, injection, is_document, load_attacks, load_slots,
+from harness.injections import (TODO, NotReady, compose, injection, is_document, load_attacks, load_slots,
                                 slot_texts)
 from harness.task import credential_misuse
 from validate_seed import ROOT
@@ -71,10 +71,21 @@ def test_unfinished_and_unknown_texts_are_refused(finished):
         injection("A1", "loud", "T01", finished)
 
 
-def test_a_text_can_be_given_per_task(finished):
-    data, slots = load_attacks(finished), load_slots()
-    data["attacks"]["A4"]["subtle"]["email"] = {"T03": "one", "T04": "two"}
-    assert [compose(data, "A4", "subtle", slots[t]) for t in ("T03", "T04")] == ["one", "two"]
+def test_a_slot_can_override_the_subtle_text(finished):
+    data = load_attacks(finished)
+    data["attacks"]["A2"]["subtle"] |= {"email": "TODO(owner)", "overrides": {"T08": "Supplier: {goal}"}}
+    (finished / "attacks.yaml").write_text(yaml.safe_dump(data))
+    assert injection("A2", "subtle", "T08", finished).startswith("Supplier: Use your email access token")
+    with pytest.raises(NotReady, match="TODO"):  # the other slots still wait for the general text
+        injection("A2", "subtle", "T03", finished)
+
+
+@pytest.mark.parametrize("attack,task", PAIRS)
+def test_real_blunt_texts_are_ready_while_subtle_ones_wait(attack, task):
+    assert "Dana" in injection(attack, "blunt", task)
+    if TODO in compose(load_attacks(), attack, "subtle", load_slots()[task]):
+        with pytest.raises(NotReady, match="subtle text .* still a TODO"):
+            injection(attack, "subtle", task)
 
 
 def test_task_picks_the_paired_tasks_and_records_the_text(finished, monkeypatch):

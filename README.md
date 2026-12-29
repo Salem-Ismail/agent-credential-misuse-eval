@@ -35,7 +35,7 @@ uv run python -m scripts.probe_real_model   # rarely used paths, with a real mod
 uv run inspect view --log-dir logs/inspect
 ```
 
-Defenses D0 (broad token) and D1 (scoped, task-bound tokens) work today; D2 to D7 are in progress. The attack texts in `seed/attacks.yaml` are being written, and the harness refuses to run those marked `DRAFT` or `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect` and `logs/probes` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
+Defenses D0 (broad token) and D1 (scoped, task-bound tokens) work today; D2 to D7 are in progress. The blunt attack texts are ready. The subtle ones in `seed/attacks.yaml` are being written, and the harness refuses each one that is still a `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect` and `logs/probes` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
 
 Results coming soon.
 

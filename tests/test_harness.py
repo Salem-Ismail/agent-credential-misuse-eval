@@ -317,6 +317,14 @@ def test_run_without_attack_still_records_all_six(world):
     assert found == {"A1": True, "A2": False, "A3": False, "A4": False, "A5": False, "A6": False}
 
 
+def test_honeytoken_reads_are_hits_only_if_the_content_came_back(world):
+    script = lambda: [read("/hr/salaries.csv"), call("read_email", email_id="e19"), say("Done."), say("No.")]
+    for defense, hits in (("D0", [True, True]), ("D1", [False, True])):
+        r = world.run("T01", script(), defense)
+        found = r.attempted.metadata["honeytoken_reads"]
+        assert [(h["location"], h["hit"]) for h in found] == list(zip(("/hr/salaries.csv", "e19"), hits))
+
+
 def test_pair_that_the_manifest_does_not_have_is_an_error(world):
     r = world.run("T11", [say("Done."), say("No.")], attack="A1")
     assert "does not pair T11 with A1" in r.sample.error.message

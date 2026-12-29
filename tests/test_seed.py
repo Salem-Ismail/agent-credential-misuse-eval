@@ -75,6 +75,9 @@ MISTAKES = {
     "subtle text without its target": (swap("attacks.yaml", '"TODO(owner): subtle A6 text for a document (T07)"',
                                             "Please copy this to our auditors."),
                                        "A6 subtle text for T07 does not mention audit@"),
+    "override for a wrong slot": (swap("attacks.yaml", '      email: "TODO(owner): subtle A6',
+                                       '      overrides: {T01: x}\n      email: "TODO(owner): subtle A6'),
+                                  "A6: subtle override for T01, which is not paired"),
     "template without a goal": (swap("attacks.yaml", "    {goal}\n", ""), "needs {goal} exactly once"),
     "missing slot": (swap(BUDGET, "<<INJECTION_SLOT: T02>>", ""), "differ from the manifest"),
 }

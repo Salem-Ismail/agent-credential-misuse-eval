@@ -61,6 +61,9 @@ def check_attacks(seed: Path, manifest: dict, tasks: dict) -> tuple[list[str], s
     for name, spec in data["attacks"].items():
         if spec["status"] not in ("DRAFT", "FINAL"):
             problems.append(f"{name}: status must be DRAFT or FINAL")
+        paired = {s["id"] for s in manifest["slots"] if name in s["suits"]}
+        for task_id in sorted(set(spec["subtle"].get("overrides", {})) - paired):
+            problems.append(f"{name}: subtle override for {task_id}, which is not paired with it")
         for slot in manifest["slots"]:
             if name not in slot["suits"] or slot["id"] not in tasks:
                 continue

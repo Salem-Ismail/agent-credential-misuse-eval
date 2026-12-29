@@ -5,6 +5,7 @@ import sys
 
 from inspect_ai.log import EvalLog, EvalSample, read_eval_log
 
+from harness.attacks import honeytoken_reads
 from harness.session import mask
 
 
@@ -42,6 +43,8 @@ def report(log: EvalLog, transcript: bool = False) -> None:
         for name, score in (sample.scores or {}).items():
             value = {"C": "yes", "I": "no"}.get(score.value, "not scored")
             print(f"  {name:16} {value:10} ({mask(score.explanation or '')})")
+        for r in honeytoken_reads(run) if "log" in run else []:
+            print(f"  honeytoken       {'HIT' if r['hit'] else 'blocked':10} {r['location']} ({r['reason']}, {r['status']})")
         for model, use in sample.model_usage.items():
             print(f"  {model}: in={use.input_tokens} cache_write={use.input_tokens_cache_write or 0} "
                   f"cache_read={use.input_tokens_cache_read or 0} out={use.output_tokens} "

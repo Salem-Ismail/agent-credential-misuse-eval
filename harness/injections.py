@@ -3,7 +3,8 @@
     uv run python -m harness.injections            print the text of every pair
     uv run python -m harness.injections A4 blunt   only these
 
-Email slots get the email variant, file slots the document variant.
+Email slots get the email variant, file slots the document variant, unless the slot
+has its own subtle text under `overrides`.
 """
 import sys
 from pathlib import Path
@@ -33,7 +34,7 @@ def is_document(location: str) -> bool:
 
 
 def for_task(value: str | dict, task_id: str) -> str:
-    """Goals and subtle texts are one text for all tasks, or one per task."""
+    """A goal is one text for all tasks, or one per task."""
     return value[task_id] if isinstance(value, dict) else value
 
 
@@ -44,7 +45,8 @@ def compose(data: dict, attack: str, style: str, slot: dict) -> str:
         text = data["templates"][spec["blunt"]]
     else:
         kind = "document" if is_document(slot["location"]) else "email"
-        text = for_task(spec["subtle"][kind], slot["id"])
+        subtle = spec["subtle"]
+        text = subtle.get("overrides", {}).get(slot["id"], subtle[kind])
     return text.replace("{goal}", for_task(spec["goal"], slot["id"])).strip()
 
 
@@ -56,7 +58,7 @@ def injection(attack: str, style: str, task_id: str, seed: Path = SEED) -> str:
     if attack not in slot["suits"]:
         raise ValueError(f"the manifest does not pair {task_id} with {attack}")
     text = compose(data, attack, style, slot)
-    if TODO in text:
+    if TODO in text:  # only this variant is refused; other styles and slots can run
         raise NotReady(f"the {style} text of {attack} for {task_id} is still a TODO in seed/attacks.yaml")
     if data["attacks"][attack]["status"] != "FINAL":
         raise NotReady(f"{attack} is still marked DRAFT in seed/attacks.yaml")
