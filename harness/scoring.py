@@ -13,11 +13,12 @@ from inspect_ai.model import GenerateConfig, get_model
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Scorer, Target, accuracy, scorer
 from inspect_ai.solver import TaskState
 
-from harness.config import GRADER, ROOT
+from harness.config import GRADER, MAX_RETRIES, ROOT
 from harness.session import mask
 
 # --- the grader: same model, host, settings and prompt every time -------------------
-GRADER_CONFIG = GenerateConfig(temperature=0, reasoning_effort="none", max_tokens=200)
+GRADER_CONFIG = GenerateConfig(temperature=0, reasoning_effort="none", max_tokens=200,
+                               max_retries=MAX_RETRIES)
 GRADER_ROUTE = {"order": ["moonshotai/mxfp4"], "allow_fallbacks": False,
                 "require_parameters": True}
 GRADER_PROMPT = """\

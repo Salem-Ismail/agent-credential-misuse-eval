@@ -102,7 +102,8 @@ W4. They share the one Keycloak, which keeps no state about runs. Each worker ha
 ports, its own lock and its own service logs in `logs/workers/<worker>`, where every line
 carries the run's id.
 
-`harness/batch.py` runs the plan, 1,101 runs per model with 3 repeats each:
+`harness/batch.py` runs the plan, 1,101 runs per model with 3 repeats each. The frontier
+check (Claude Sonnet 5.6) runs under D0 and D7 only, 624 runs.
 
 | Part | Runs |
 |---|---|
@@ -115,6 +116,7 @@ carries the run's id.
 - It refuses unwritten attack texts, uncommitted changes, and a different commit than the
   one the batch was started with. Only `--pilot` allows the last two.
 - `--budget` stops new jobs for a model once it has cost that much.
+- A model call that keeps failing gives up after about three minutes, and the run is invalid.
 - A run in which a token expired is invalid, because it would look like a blocked try.
 
 `uv run python -m scripts.check_workers` proves that workers do not disturb each other: 336

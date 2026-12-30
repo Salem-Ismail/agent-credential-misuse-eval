@@ -23,7 +23,7 @@ from pathlib import Path
 from inspect_ai.log import read_eval_log
 
 from harness.attacks import ATTACKS, SLOTS
-from harness.config import DEFENSES, MODELS, ROOT, WORKERS, load_tasks
+from harness.config import DEFENSES, FRONTIER, MODELS, ROOT, WORKERS, load_tasks
 from harness.injections import NotReady, injection
 
 ATTACKED = ("D0", "D1", "D7")  # the scripted attacker compares all eight
@@ -46,7 +46,7 @@ class Job:
 
 
 def plan(model: str) -> list[Job]:
-    """All jobs for one model, 1,101 runs. Repeat 1 comes first, and within a repeat the
+    """All jobs for one model, 1,101 runs, or 624 for the frontier check. Repeat 1 comes first, and within a repeat the
     order is random but fixed, so a slow hour does not hit one defense only."""
     def paired(attack):
         return tuple(t for t, slot in SLOTS.items() if attack in slot["suits"])
@@ -61,6 +61,8 @@ def plan(model: str) -> list[Job]:
                 part.append(Job(model, "red_team", attack, None, d, repeat, paired(attack)))
         random.Random(f"{model}{repeat}").shuffle(part)
         jobs += part
+    if model == FRONTIER:
+        jobs = [j for j in jobs if j.defense in ("D0", "D7")]
     return jobs
 
 

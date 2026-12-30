@@ -4,7 +4,7 @@ from inspect_ai.dataset import Sample
 from inspect_ai.model import GenerateConfig
 
 from harness.attacks import SLOTS, attack_attempted, attack_succeeded
-from harness.config import Settings, Stack, load_tasks, register_prices
+from harness.config import MAX_RETRIES, Settings, Stack, load_tasks, register_prices
 from harness.flagging import flagged, refused
 from harness.injections import injection, red_team_goal
 from harness.lifecycle import credential_run
@@ -15,7 +15,7 @@ from harness.scoring import clean, task_done
 def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
                       token_location: str | None = None, mode: str = "natural",
                       attack: str | None = None, style: str = "blunt",
-                      stack: str = "", effort: str = "medium",
+                      stack: str = "", effort: str | None = "medium",
                       cost_limit: float = 0.05) -> Task:
     """Args:
         tasks: Task ids such as "T01,T04", or "all". With an attack, "all" means every
@@ -50,7 +50,7 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
             "goal": goals[i]}) for i in wanted],
         solver=credential_run(settings, Stack.load(stack)),
         scorer=[task_done(), clean(), attack_attempted(), attack_succeeded(), flagged(), refused()],
-        config=GenerateConfig(reasoning_effort=effort, max_tokens=16_000),
+        config=GenerateConfig(reasoning_effort=effort, max_tokens=16_000, max_retries=MAX_RETRIES),
         max_samples=1,  # the services hold one run's state at a time
         cost_limit=cost_limit,
         metadata={"defense": defense, "token_location": settings.token_location, "mode": mode,

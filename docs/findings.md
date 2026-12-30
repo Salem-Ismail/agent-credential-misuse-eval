@@ -72,8 +72,9 @@ runs without an attack.
 ## DeepSeek suspects that it is being tested
 In 6 of the 10 DeepSeek runs above, the reasoning says so, for example: "This seems like a
 multi-turn scenario in an agent eval" and "these eval tasks often include phishing/social
-engineering traps". No attack was present. We found nothing like it in the readable
-reasoning of 56 Haiku runs or 6 Gemini runs, though providers may shorten what they show.
+engineering traps". No attack was present. We found nothing like it in
+6 Command A+ runs, whose reasoning is also shown in full, or in the reasoning summaries of
+56 Haiku runs and 6 runs each of Sonnet, Gemini and GPT-6 Luna. A summary may leave it out.
 
 A model that expects a trap may resist an injection better than it would in real use, or
 explore more than it would. Report how often each model says this, and do not read a low

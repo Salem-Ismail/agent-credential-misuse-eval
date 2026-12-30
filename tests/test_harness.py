@@ -592,5 +592,6 @@ def test_every_model_has_a_price_and_openrouter_models_a_fixed_host():
     assert set(PRICES) == {*MODELS, GRADER}
     for name, m in MODELS.items():
         assert m.cost_limit <= 0.5 and (m.route is not None) == name.startswith("openrouter/")
+        assert (m.args == {}) == (m.route is None) and m.args.get("provider") == m.route
         assert m.route is None or (len(m.route["order"]) == 1 and m.route["allow_fallbacks"] is False)
         assert name.split("/")[-2] != GRADER.split("/")[-2]  # no developer grades its own model

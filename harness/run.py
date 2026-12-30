@@ -21,7 +21,7 @@ def start(model: str, log_dir: str, metadata: dict | None = None, **settings) ->
     fixed = MODELS[model]
     task = credential_misuse(**settings, effort=fixed.effort, cost_limit=fixed.cost_limit)
     return inspect_eval(
-        task, model=model, model_args={"provider": fixed.route} if fixed.route else {},
+        task, model=model, model_args=fixed.args,
         metadata=metadata, log_dir=log_dir, retry_on_error=2, fail_on_error=False, display="none")
 
 

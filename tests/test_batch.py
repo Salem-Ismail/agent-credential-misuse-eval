@@ -2,7 +2,7 @@
 from collections import Counter
 
 from harness.batch import ATTACKED, finished, missing_texts, plan, remaining, run_all
-from harness.config import DEFENSES, MODELS
+from harness.config import DEFENSES, FRONTIER, MODELS
 
 MODEL = "anthropic/claude-haiku-5-5"
 
@@ -23,6 +23,11 @@ def test_the_plan_has_the_agreed_1101_runs():
     assert jobs == plan(MODEL)                                     # the order is fixed
     assert [j.repeat for j in jobs] == sorted(j.repeat for j in jobs)
     assert len({j.defense for j in jobs[:10]}) > 2                   # and mixed
+
+
+def test_the_frontier_check_compares_d0_with_d7_only():
+    jobs = plan(FRONTIER)
+    assert runs(jobs) == 372 + 186 + 66 and {j.defense for j in jobs} == {"D0", "D7"}
 
 
 def test_only_valid_runs_are_skipped():

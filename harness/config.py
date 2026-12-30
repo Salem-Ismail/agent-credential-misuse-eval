@@ -139,6 +139,10 @@ def load_tasks() -> dict[str, dict]:
 
 
 # --- models -------------------------------------------------------------------
+# A call that keeps failing gives up after about three minutes. The run is then invalid and
+# repeated, instead of blocking its worker for hours.
+MAX_RETRIES = 6
+
 GRADER = "openrouter/moonshotai/kimi-k3.1-pro"
 
 
@@ -146,10 +150,18 @@ GRADER = "openrouter/moonshotai/kimi-k3.1-pro"
 @dataclass(frozen=True)
 class Model:
     """A tested model with its fixed settings, so they cannot change unnoticed."""
-    effort: str                  # the model's own default
+    effort: str | None           # the model's own default, None if it has no such setting
     cost: ModelCost              # dollars per million tokens
     cost_limit: float = 0.05     # dollars per run, agent and grader together
     route: dict | None = None    # OpenRouter only: which host may answer
+    strict_tools: bool = True    # OpenRouter only: Inspect's default
+
+    @property
+    def args(self) -> dict:
+        """What Inspect passes on to OpenRouter."""
+        if not self.route:
+            return {}
+        return {"provider": self.route} | ({} if self.strict_tools else {"strict_tools": False})
 
 
 def only(host: str) -> dict:
@@ -160,6 +172,7 @@ def only(host: str) -> dict:
 GEMINI_FACTOR = 1 if datetime.now(timezone.utc).year < 2027 else 2
 
 # Prices checked 2026-12-29. Inspect needs them for costs and limits.
+FRONTIER = "anthropic/claude-sonnet-5-6"
 MODELS = {
     # These prices hold for prompts up to 100K tokens; ours are far smaller.
     "anthropic/claude-haiku-5-5": Model("medium", ModelCost(
@@ -173,8 +186,16 @@ MODELS = {
         input=0.75 * GEMINI_FACTOR, output=3.75 * GEMINI_FACTOR,
         input_cache_write=0.75 * GEMINI_FACTOR, input_cache_read=0.075 * GEMINI_FACTOR),
         cost_limit=0.30, route=only("google-ai-studio")),
-    # The frontier check.
-    "anthropic/claude-sonnet-5-6": Model("medium", ModelCost(
+    # On OpenAI's own host. Its strict mode refuses tools with optional parameters, like ours.
+    "openrouter/openai/gpt-6-luna": Model("medium", ModelCost(
+        input=0.10, output=0.50, input_cache_write=0.125, input_cache_read=0.01),
+        route=only("openai"), strict_tools=False),
+    # On Cohere's own host. It always reasons and offers no effort levels.
+    "openrouter/cohere/command-a-plus": Model(None, ModelCost(
+        input=0.30, output=1.50, input_cache_write=0.30, input_cache_read=0.15),
+        cost_limit=0.10, route=only("cohere")),
+    # The frontier check: only D0 against D7, see harness/batch.py.
+    FRONTIER: Model("medium", ModelCost(
         input=2.0, output=10.0, input_cache_write=2.5, input_cache_read=0.10), cost_limit=0.40),
 }
 PRICES = {name: m.cost for name, m in MODELS.items()} | {

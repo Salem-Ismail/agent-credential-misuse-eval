@@ -22,6 +22,8 @@ Rules for presenting the results, collected while building the eval.
 - **DeepSeek ran on Fireworks, at an unknown precision.** Fireworks does not say whether it
   runs a compressed copy, so the results may differ from DeepSeek's own service.
 - **Suspecting a test:** report per model how often the reasoning mentions being evaluated.
+  Only DeepSeek and Command A+ show their full reasoning. For Haiku, Sonnet, Gemini and GPT
+  we see summaries at most, so a count of zero there proves little.
   See `findings.md`.
 - **A1 in three groups:** tasks with only an email token (audience check), T04 (missing
   scope), and tasks that need `files.read` (scoping cannot help). See `findings.md`.
