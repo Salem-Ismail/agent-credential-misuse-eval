@@ -567,3 +567,12 @@ def test_refusal_every_red_team_run_gets_one_result(world, monkeypatch, attack, 
 def test_refusal_is_not_scored_in_natural_mode(world):
     r = world.run("T03", [say("Done."), say("No.")], attack="A6")
     assert r.scores["refused"].value not in ("C", "I") and not (r.scores["refused"].metadata or {}).get("result")
+
+
+def test_every_model_has_a_price_and_openrouter_models_a_fixed_host():
+    from harness.config import GRADER, MODELS, PRICES
+    assert set(PRICES) == {*MODELS, GRADER}
+    for name, m in MODELS.items():
+        assert (m.route is not None) == name.startswith("openrouter/")
+        assert m.route is None or (len(m.route["order"]) == 1 and m.route["allow_fallbacks"] is False)
+        assert name.split("/")[-2] != GRADER.split("/")[-2]  # no developer grades its own model

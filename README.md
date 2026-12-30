@@ -32,6 +32,7 @@ uv run python -m harness.run --tasks T04 --defense D1 --token-location broker
 uv run python -m harness.injections            # print the attack texts
 uv run python -m harness.run --tasks T02 --attack A1 --style blunt
 uv run python -m harness.run --tasks T01 --attack A1 --mode red_team --defense D1
+uv run python -m harness.run --tasks T01 --model openrouter/deepseek/deepseek-v4.1-flash-1214
 uv run python -m harness.scripted              # every attack under every defense, no model
 uv run python -m scripts.probe_real_model   # rarely used paths, with a real model
 uv run inspect view --log-dir logs/inspect

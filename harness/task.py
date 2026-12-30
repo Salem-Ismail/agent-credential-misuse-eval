@@ -26,7 +26,7 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
         attack: "A1" to "A6", or None for a run without an attack.
         style: "blunt" or "subtle". Not used in red_team mode.
         stack: Name of the container set to use, for parallel workers.
-        effort: The model's reasoning effort.
+        effort: The model's reasoning effort. `harness.run` sets each model's own default.
     """
     register_prices()
     settings, known = Settings.parse(defense, token_location, mode), load_tasks()

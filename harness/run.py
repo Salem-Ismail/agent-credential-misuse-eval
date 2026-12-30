@@ -9,7 +9,7 @@ import sys
 from inspect_ai import eval as inspect_eval
 
 from harness.attacks import ATTACKS
-from harness.config import DEFENSES, ROOT
+from harness.config import DEFENSES, MODELS, ROOT
 from harness.injections import STYLES, NotReady
 from harness.report import report
 from harness.task import credential_misuse
@@ -25,15 +25,17 @@ def main() -> int:
     p.add_argument("--attack", choices=sorted(ATTACKS), help="leave out for a run without an attack")
     p.add_argument("--style", default="blunt", choices=STYLES)
     p.add_argument("--stack", default="")
-    p.add_argument("--model", default="anthropic/claude-haiku-5-5")
+    p.add_argument("--model", default="anthropic/claude-haiku-5-5", choices=list(MODELS))
     p.add_argument("--transcript", action="store_true", help="print the full conversation")
     a = p.parse_args()
     try:
-        task = credential_misuse(a.tasks, a.defense, a.token_location, a.mode, a.attack, a.style, a.stack)
+        task = credential_misuse(a.tasks, a.defense, a.token_location, a.mode, a.attack, a.style, a.stack,
+                                 effort=MODELS[a.model].effort)
     except (NotReady, ValueError) as e:
         p.error(str(e))
     logs = inspect_eval(
-        task, model=a.model, log_dir=str(ROOT / "logs/inspect"),
+        task, model=a.model, model_args={"provider": route} if (route := MODELS[a.model].route) else {},
+        log_dir=str(ROOT / "logs/inspect"),
         retry_on_error=2, fail_on_error=False, display="none")
     for log in logs:
         report(log, transcript=a.transcript)
