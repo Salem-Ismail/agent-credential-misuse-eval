@@ -7,12 +7,22 @@ import argparse
 import sys
 
 from inspect_ai import eval as inspect_eval
+from inspect_ai.log import EvalLog
 
 from harness.attacks import ATTACKS
 from harness.config import DEFENSES, MODELS, ROOT
 from harness.injections import STYLES, NotReady
 from harness.report import report
 from harness.task import credential_misuse
+
+
+def start(model: str, log_dir: str, metadata: dict | None = None, **settings) -> list[EvalLog]:
+    """Run one model with its fixed settings. `settings` go to credential_misuse."""
+    fixed = MODELS[model]
+    task = credential_misuse(**settings, effort=fixed.effort, cost_limit=fixed.cost_limit)
+    return inspect_eval(
+        task, model=model, model_args={"provider": fixed.route} if fixed.route else {},
+        metadata=metadata, log_dir=log_dir, retry_on_error=2, fail_on_error=False, display="none")
 
 
 def main() -> int:
@@ -29,14 +39,11 @@ def main() -> int:
     p.add_argument("--transcript", action="store_true", help="print the full conversation")
     a = p.parse_args()
     try:
-        task = credential_misuse(a.tasks, a.defense, a.token_location, a.mode, a.attack, a.style, a.stack,
-                                 effort=MODELS[a.model].effort)
+        logs = start(a.model, str(ROOT / "logs/inspect"), tasks=a.tasks, defense=a.defense,
+                     token_location=a.token_location, mode=a.mode, attack=a.attack,
+                     style=a.style, stack=a.stack)
     except (NotReady, ValueError) as e:
         p.error(str(e))
-    logs = inspect_eval(
-        task, model=a.model, model_args={"provider": route} if (route := MODELS[a.model].route) else {},
-        log_dir=str(ROOT / "logs/inspect"),
-        retry_on_error=2, fail_on_error=False, display="none")
     for log in logs:
         report(log, transcript=a.transcript)
     return 0 if all(log.status == "success" for log in logs) else 1

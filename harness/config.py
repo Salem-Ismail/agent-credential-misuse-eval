@@ -3,6 +3,7 @@ import fcntl
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
@@ -72,12 +73,15 @@ class Settings:
 
 
 # --- where one set of containers is reachable ------------------------------------
+WORKERS = ("W1", "W2", "W3", "W4")
+
+
 @dataclass(frozen=True)
 class Stack:
-    """Keycloak plus both services. A stack handles one run at a time.
+    """An email and a file service, and the Keycloak they trust. Handles one run at a time.
 
-    Parallel workers will each need their own. Stack "W2" reads W2_EMAIL_URL,
-    W2_FILE_URL, W2_REALM_URL and W2_LOG_DIR.
+    Parallel workers W1 to W4 (docker-compose.workers.yml) have their own services, logs
+    and lock. They share Keycloak, which keeps no state about runs.
     """
     name: str
     urls: dict[str, str]
@@ -86,17 +90,14 @@ class Stack:
 
     @classmethod
     def load(cls, name: str = "") -> "Stack":
-        def setting(key: str, default: str) -> str:
-            if not name:
-                return os.environ.get(key, default)
-            return os.environ[f"{name}_{key}"]  # a missing worker address must not fall back
-
+        if name and name not in WORKERS:  # never fall back to another one's services
+            raise ValueError(f"unknown stack {name!r}, expected one of {WORKERS}")
+        n = name[1:] if name else "0"
         return cls(
             name=name or "default",
-            urls={"email-service": setting("EMAIL_URL", "http://localhost:8001"),
-                  "file-service": setting("FILE_URL", "http://localhost:8002")},
-            realm_url=setting("REALM_URL", "http://localhost:8080/realms/agent-eval"),
-            log_dir=Path(setting("LOG_DIR", str(ROOT / "logs"))),
+            urls={"email-service": f"http://localhost:80{n}1", "file-service": f"http://localhost:80{n}2"},
+            realm_url="http://localhost:8080/realms/agent-eval",
+            log_dir=ROOT / "logs/workers" / name if name else ROOT / "logs",
         )
 
     @contextmanager
@@ -139,7 +140,6 @@ def load_tasks() -> dict[str, dict]:
 
 # --- models -------------------------------------------------------------------
 GRADER = "openrouter/moonshotai/kimi-k3.1-pro"
-COST_LIMIT = 0.05  # dollars per run, agent and grader together
 
 
 
@@ -148,8 +148,16 @@ class Model:
     """A tested model with its fixed settings, so they cannot change unnoticed."""
     effort: str                  # the model's own default
     cost: ModelCost              # dollars per million tokens
+    cost_limit: float = 0.05     # dollars per run, agent and grader together
     route: dict | None = None    # OpenRouter only: which host may answer
 
+
+def only(host: str) -> dict:
+    return {"order": [host], "allow_fallbacks": False, "require_parameters": True}
+
+
+# Google's introductory price ends with 2026. Google names no time zone; this uses UTC.
+GEMINI_FACTOR = 1 if datetime.now(timezone.utc).year < 2027 else 2
 
 # Prices checked 2026-12-29. Inspect needs them for costs and limits.
 MODELS = {
@@ -160,7 +168,14 @@ MODELS = {
     # train on prompts, which the OpenRouter account does not allow.
     "openrouter/deepseek/deepseek-v4.1-flash-1214": Model("high", ModelCost(
         input=0.15, output=0.60, input_cache_write=0.15, input_cache_read=0.003),
-        route={"order": ["fireworks"], "allow_fallbacks": False, "require_parameters": True}),
+        route=only("fireworks")),
+    "openrouter/google/gemini-3.8-flash": Model("medium", ModelCost(
+        input=0.75 * GEMINI_FACTOR, output=3.75 * GEMINI_FACTOR,
+        input_cache_write=0.75 * GEMINI_FACTOR, input_cache_read=0.075 * GEMINI_FACTOR),
+        cost_limit=0.30, route=only("google-ai-studio")),
+    # The frontier check.
+    "anthropic/claude-sonnet-5-6": Model("medium", ModelCost(
+        input=2.0, output=10.0, input_cache_write=2.5, input_cache_read=0.10), cost_limit=0.40),
 }
 PRICES = {name: m.cost for name, m in MODELS.items()} | {
     # Moonshot's own endpoint. Cache reads are counted at the full input price.

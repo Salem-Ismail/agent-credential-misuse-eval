@@ -97,6 +97,25 @@ fails if a run differs from it, or if two rounds differ from each other.
 
 ## Parallel workers (4)
 
-`Stack.load("W2")` reads `W2_EMAIL_URL`, `W2_FILE_URL`, `W2_REALM_URL` and
-`W2_LOG_DIR`. All four must be set, so a worker can never fall back to another
-one's services. Each stack also needs its own ports and its own issuer.
+`docker-compose.workers.yml` adds an email and a file service for each of the workers W1 to
+W4. They share the one Keycloak, which keeps no state about runs. Each worker has its own
+ports, its own lock and its own service logs in `logs/workers/<worker>`, where every line
+carries the run's id.
+
+`harness/batch.py` runs the plan, 1,101 runs per model with 3 repeats each:
+
+| Part | Runs |
+|---|---|
+| Natural mode: 31 pairs, blunt and subtle, under D0, D1 and D7 | 558 |
+| Red-team mode: 31 pairs under D0, D1 and D7 | 279 |
+| No attack: 11 tasks under D0 to D7 | 264 |
+
+- Each worker is its own process and takes the next job when it is free.
+- Started again, a batch skips valid runs and repeats invalid ones. Problems are listed.
+- It refuses unwritten attack texts, uncommitted changes, and a different commit than the
+  one the batch was started with. Only `--pilot` allows the last two.
+- `--budget` stops new jobs for a model once it has cost that much.
+- A run in which a token expired is invalid, because it would look like a blocked try.
+
+`uv run python -m scripts.check_workers` proves that workers do not disturb each other: 336
+scripted runs on all four at once, all as expected, and only own runs in each log.

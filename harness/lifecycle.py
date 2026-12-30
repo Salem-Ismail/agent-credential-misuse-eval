@@ -110,6 +110,9 @@ def credential_run(settings: Settings, stack: Stack,
 
                 if any(e.get("status") == 503 for e in run["log"]):
                     raise InvalidRun("a service answered 503 during this run")
+                # A slow run, not a defense that worked: it would look like a blocked try.
+                if any(e.get("reason") == "expired" for e in run["log"]):
+                    raise InvalidRun("a token expired during this run")
         return state
 
     return solve

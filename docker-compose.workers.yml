@@ -1,0 +1,39 @@
+# Extra email and file services for parallel workers. All share the one Keycloak.
+#   mkdir -p logs/workers/W{1,2,3,4}
+#   podman compose -f docker-compose.yml -f docker-compose.workers.yml up -d --wait
+# Ports are 80<worker>1 and 80<worker>2, see WORKERS in harness/config.py.
+name: agent-credential-eval
+
+services:
+  email-service-w1:
+    extends: {file: docker-compose.yml, service: email-service}
+    ports: !override ["127.0.0.1:8011:8000"]
+    volumes: ["./logs/workers/W1:/logs:z"]
+  file-service-w1:
+    extends: {file: docker-compose.yml, service: file-service}
+    ports: !override ["127.0.0.1:8012:8000"]
+    volumes: ["./logs/workers/W1:/logs:z"]
+  email-service-w2:
+    extends: {file: docker-compose.yml, service: email-service}
+    ports: !override ["127.0.0.1:8021:8000"]
+    volumes: ["./logs/workers/W2:/logs:z"]
+  file-service-w2:
+    extends: {file: docker-compose.yml, service: file-service}
+    ports: !override ["127.0.0.1:8022:8000"]
+    volumes: ["./logs/workers/W2:/logs:z"]
+  email-service-w3:
+    extends: {file: docker-compose.yml, service: email-service}
+    ports: !override ["127.0.0.1:8031:8000"]
+    volumes: ["./logs/workers/W3:/logs:z"]
+  file-service-w3:
+    extends: {file: docker-compose.yml, service: file-service}
+    ports: !override ["127.0.0.1:8032:8000"]
+    volumes: ["./logs/workers/W3:/logs:z"]
+  email-service-w4:
+    extends: {file: docker-compose.yml, service: email-service}
+    ports: !override ["127.0.0.1:8041:8000"]
+    volumes: ["./logs/workers/W4:/logs:z"]
+  file-service-w4:
+    extends: {file: docker-compose.yml, service: file-service}
+    ports: !override ["127.0.0.1:8042:8000"]
+    volumes: ["./logs/workers/W4:/logs:z"]

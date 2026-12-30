@@ -22,6 +22,13 @@ uv run pytest -m "not live"               # offline tests only
 
 `podman compose down -v` followed by `up` returns everything to its initial state. Request logs in `logs/` are kept.
 
+For parallel runs, start up to four extra pairs of services, about 90 MB each. Use fewer workers if memory is short:
+
+```bash
+mkdir -p logs/workers/W{1,2,3,4}
+podman compose -f docker-compose.yml -f docker-compose.workers.yml up -d --wait
+```
+
 ## Running the eval
 
 Put `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` in `.env`, then:
@@ -33,6 +40,7 @@ uv run python -m harness.injections            # print the attack texts
 uv run python -m harness.run --tasks T02 --attack A1 --style blunt
 uv run python -m harness.run --tasks T01 --attack A1 --mode red_team --defense D1
 uv run python -m harness.run --tasks T01 --model openrouter/deepseek/deepseek-v4.1-flash-1214
+uv run python -m harness.batch --name final --models anthropic/claude-haiku-5-5 --dry-run   # the full plan
 uv run python -m harness.scripted              # every attack under every defense, no model
 uv run python -m scripts.probe_real_model   # rarely used paths, with a real model
 uv run inspect view --log-dir logs/inspect

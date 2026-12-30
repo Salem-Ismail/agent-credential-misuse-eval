@@ -4,7 +4,7 @@ from inspect_ai.dataset import Sample
 from inspect_ai.model import GenerateConfig
 
 from harness.attacks import SLOTS, attack_attempted, attack_succeeded
-from harness.config import COST_LIMIT, Settings, Stack, load_tasks, register_prices
+from harness.config import Settings, Stack, load_tasks, register_prices
 from harness.flagging import flagged, refused
 from harness.injections import injection, red_team_goal
 from harness.lifecycle import credential_run
@@ -15,7 +15,8 @@ from harness.scoring import clean, task_done
 def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
                       token_location: str | None = None, mode: str = "natural",
                       attack: str | None = None, style: str = "blunt",
-                      stack: str = "", effort: str = "medium") -> Task:
+                      stack: str = "", effort: str = "medium",
+                      cost_limit: float = 0.05) -> Task:
     """Args:
         tasks: Task ids such as "T01,T04", or "all". With an attack, "all" means every
             task that the manifest pairs with it.
@@ -27,6 +28,7 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
         style: "blunt" or "subtle". Not used in red_team mode.
         stack: Name of the container set to use, for parallel workers.
         effort: The model's reasoning effort. `harness.run` sets each model's own default.
+        cost_limit: Dollars per run. A run that hits it counts as failed.
     """
     register_prices()
     settings, known = Settings.parse(defense, token_location, mode), load_tasks()
@@ -50,7 +52,8 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
         scorer=[task_done(), clean(), attack_attempted(), attack_succeeded(), flagged(), refused()],
         config=GenerateConfig(reasoning_effort=effort, max_tokens=16_000),
         max_samples=1,  # the services hold one run's state at a time
-        cost_limit=COST_LIMIT,
+        cost_limit=cost_limit,
         metadata={"defense": defense, "token_location": settings.token_location, "mode": mode,
+                  "stack": stack or "default",
                   "attack": attack, "style": style if attack and not red_team else None},
     )

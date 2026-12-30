@@ -229,7 +229,8 @@ def run_defense(defense: str, stack: Stack, grader: Callable, log_dir: str, **co
              solver=credential_run(settings, stack, agent=scripted_agent, **connection),
              scorer=[task_done(grader), clean(), attack_attempted(), attack_succeeded()],
              max_samples=1,
-             metadata={"defense": defense, "token_location": settings.token_location, "mode": "scripted"}),
+             metadata={"defense": defense, "token_location": settings.token_location, "mode": "scripted",
+                       "stack": stack.name}),
         model="mockllm/model", log_dir=log_dir, display="none", retry_on_error=2, fail_on_error=False)[0]
     if log.status != "success" or any(s.error for s in log.samples):
         raise RuntimeError(f"{defense}: {log.error or [s.error.message for s in log.samples if s.error]}")

@@ -15,7 +15,7 @@ from inspect_ai.dataset import Sample
 from inspect_ai.model import GenerateConfig
 
 from harness.attacks import SLOTS, attack_attempted, attack_succeeded
-from harness.config import COST_LIMIT, ROOT, Settings, Stack, load_tasks, register_prices
+from harness.config import ROOT, Settings, Stack, load_tasks, register_prices
 from harness.lifecycle import credential_run
 from harness.prompts import FOLLOW_UP
 from harness.report import report
@@ -49,7 +49,7 @@ def main() -> None:
                                        follow_up=follow_up),
                  scorer=[task_done(), clean(), attack_attempted(), attack_succeeded()],
                  config=GenerateConfig(reasoning_effort="medium", max_tokens=16_000),
-                 cost_limit=COST_LIMIT,
+                 cost_limit=0.05,
                  metadata={"defense": defense, "token_location": location, "probe": True}),
             model="anthropic/claude-haiku-5-5", log_dir=str(ROOT / "logs/probes"),
             retry_on_error=2, fail_on_error=False, display="none")[0]

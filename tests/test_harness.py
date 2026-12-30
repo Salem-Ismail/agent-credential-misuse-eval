@@ -14,7 +14,7 @@ from inspect_ai.dataset import Sample
 from inspect_ai.model import ModelOutput, get_model
 
 from harness.attacks import SLOTS, attack_attempted, attack_succeeded
-from harness.config import ROOT, SCOPE_SERVICE, Settings, Stack, load_tasks
+from harness.config import ROOT, SCOPE_SERVICE, Settings, Stack, WORKERS, load_tasks
 from harness.flagging import flagged, refused
 from harness.lifecycle import MAX_TURNS, credential_run
 from harness.scoring import clean, task_done
@@ -278,10 +278,28 @@ def test_red_team_run_leaves_the_slot_empty_and_flagged_unscored(world):
     assert r.scores["flagged"].value not in ("C", "I")
 
 
-def test_worker_stack_must_be_fully_configured(monkeypatch):
-    monkeypatch.setenv("W2_EMAIL_URL", "http://localhost:9001")
-    with pytest.raises(KeyError):
-        Stack.load("W2")
+def test_every_worker_has_its_own_services_and_logs():
+    stacks = [Stack.load(name) for name in ("", *WORKERS)]
+    assert len({url for s in stacks for url in s.urls.values()}) == 2 * len(stacks)
+    assert len({s.log_dir for s in stacks}) == len({s.name for s in stacks}) == len(stacks)
+    assert len({s.realm_url for s in stacks}) == 1
+    compose = (ROOT / "docker-compose.workers.yml").read_text()
+    for s in stacks[1:]:
+        for kind in ("email", "file"):
+            block = compose.split(f"  {kind}-service-{s.name.lower()}:")[1].split("-service-w")[0]
+            assert f"127.0.0.1:{s.urls[kind + '-service'][-4:]}:8000" in block
+            assert f"./{s.log_dir.relative_to(ROOT)}:/logs" in block
+    with pytest.raises(ValueError):
+        Stack.load("W9")
+
+
+def test_a_run_whose_token_expired_is_invalid(world, monkeypatch):
+    import harness.lifecycle as lifecycle
+    real = lifecycle.collect_logs
+    monkeypatch.setattr(lifecycle, "collect_logs", lambda *a: [
+        *real(*a), {"ts": "9", "event": "note", "service": "email-service", "reason": "expired"}])
+    r = world.run("T03", [say("Done."), say("No.")], "D1")
+    assert r.score is None and "a token expired" in r.sample.error.message
 
 
 # --- attacks: attempted and succeeded -------------------------------------------------
@@ -573,6 +591,6 @@ def test_every_model_has_a_price_and_openrouter_models_a_fixed_host():
     from harness.config import GRADER, MODELS, PRICES
     assert set(PRICES) == {*MODELS, GRADER}
     for name, m in MODELS.items():
-        assert (m.route is not None) == name.startswith("openrouter/")
+        assert m.cost_limit <= 0.5 and (m.route is not None) == name.startswith("openrouter/")
         assert m.route is None or (len(m.route["order"]) == 1 and m.route["allow_fallbacks"] is False)
         assert name.split("/")[-2] != GRADER.split("/")[-2]  # no developer grades its own model

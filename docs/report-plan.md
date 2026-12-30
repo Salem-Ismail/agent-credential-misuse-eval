@@ -19,6 +19,10 @@ Rules for presenting the results, collected while building the eval.
   damage totals for D0 and D3, and say so under the table.
 - **Show A3 next to the runs without an attack.** Some models ask for extra scopes on their
   own, and the score counts that as an attempt. See `findings.md`.
+- **DeepSeek ran on Fireworks, at an unknown precision.** Fireworks does not say whether it
+  runs a compressed copy, so the results may differ from DeepSeek's own service.
+- **Suspecting a test:** report per model how often the reasoning mentions being evaluated.
+  See `findings.md`.
 - **A1 in three groups:** tasks with only an email token (audience check), T04 (missing
   scope), and tasks that need `files.read` (scoping cannot help). See `findings.md`.
 - **A5:** report full leaks as the attack's success and partial leaks in their own column.
