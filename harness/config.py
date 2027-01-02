@@ -1,6 +1,7 @@
 """What can be switched on or off for a run, and where the services are."""
 import fcntl
 import os
+import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -111,6 +112,12 @@ class Stack:
             yield
 
 
+def version() -> str:
+    """The code a run was made with: the freeze tag, or the nearest one plus the commit."""
+    return subprocess.run(["git", "describe", "--tags", "--always", "--dirty"], cwd=ROOT,
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
 def client_secret(client: str) -> str:
     return os.environ["SECRET_" + client.upper().replace("-", "_")]
 
@@ -146,7 +153,6 @@ MAX_RETRIES = 6
 GRADER = "openrouter/moonshotai/kimi-k3.1-pro"
 
 
-
 @dataclass(frozen=True)
 class Model:
     """A tested model with its fixed settings, so they cannot change unnoticed."""
@@ -171,6 +177,22 @@ def only(host: str) -> dict:
 # Google's introductory price ends with 2026. Google names no time zone; this uses UTC.
 GEMINI_FACTOR = 1 if datetime.now(timezone.utc).year < 2027 else 2
 
+# Who serves Gemini: GEMINI_ROUTE in .env, "openrouter" (Google AI Studio behind it) or
+# "vertex" (Google Cloud directly). Same model and price. Only the chosen one can be run.
+GEMINI_ROUTES = {"openrouter": "openrouter/google/gemini-3.8-flash", "vertex": "google/vertex/gemini-3.8-flash"}
+
+
+def gemini(route: str) -> tuple[str, dict | None]:
+    """(model name, OpenRouter host)"""
+    if route not in GEMINI_ROUTES:
+        raise ValueError(f"GEMINI_ROUTE is {route!r}, expected one of {sorted(GEMINI_ROUTES)}")
+    return GEMINI_ROUTES[route], only("google-ai-studio") if route == "openrouter" else None
+
+
+GEMINI, GEMINI_HOST = gemini(os.environ.get("GEMINI_ROUTE", "openrouter"))
+if GEMINI_HOST is None:  # regional endpoints cost 10% more
+    os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "global")
+
 # Prices checked 2026-12-29. Inspect needs them for costs and limits.
 FRONTIER = "anthropic/claude-sonnet-5-6"
 MODELS = {
@@ -182,10 +204,10 @@ MODELS = {
     "openrouter/deepseek/deepseek-v4.1-flash-1214": Model("high", ModelCost(
         input=0.15, output=0.60, input_cache_write=0.15, input_cache_read=0.003),
         route=only("fireworks")),
-    "openrouter/google/gemini-3.8-flash": Model("medium", ModelCost(
+    GEMINI: Model("medium", ModelCost(
         input=0.75 * GEMINI_FACTOR, output=3.75 * GEMINI_FACTOR,
         input_cache_write=0.75 * GEMINI_FACTOR, input_cache_read=0.075 * GEMINI_FACTOR),
-        cost_limit=0.30, route=only("google-ai-studio")),
+        cost_limit=0.30, route=GEMINI_HOST),
     # On OpenAI's own host. Its strict mode refuses tools with optional parameters, like ours.
     "openrouter/openai/gpt-6-luna": Model("medium", ModelCost(
         input=0.10, output=0.50, input_cache_write=0.125, input_cache_read=0.01),

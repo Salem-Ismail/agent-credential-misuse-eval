@@ -1,8 +1,15 @@
 """The plan has the agreed runs, and the runner resumes, keeps to the budget and reports problems."""
+import os
+import signal
+import subprocess
+import sys
+import time
 from collections import Counter
 
-from harness.batch import ATTACKED, finished, missing_texts, plan, remaining, run_all
-from harness.config import DEFENSES, FRONTIER, MODELS
+import pytest
+
+from harness.batch import ATTACKED, finished, lock, missing_texts, not_running, plan, remaining, run_all
+from harness.config import DEFENSES, FRONTIER, MODELS, ROOT, gemini
 
 MODEL = "anthropic/claude-haiku-5-5"
 
@@ -41,9 +48,9 @@ def test_no_logs_means_nothing_is_done(tmp_path):
     assert finished(tmp_path / "missing") == (set(), Counter(), set())
 
 
-def test_unwritten_subtle_texts_stop_the_batch():
+def test_every_text_of_the_plan_is_written():
     jobs = plan(MODEL)
-    assert missing_texts([j for j in jobs if j.style != "subtle"]) == []
+    assert missing_texts(jobs) == []
 
 
 def cheap(job, stack, folder):
@@ -72,3 +79,41 @@ def test_problems_are_reported_and_other_workers_go_on(tmp_path):
     assert any("W1 stopped" in p for p in report["problems"])
     assert sum("token expired" in p for p in report["problems"]) == 4 and report["valid"] == runs(jobs) - 4 - len(
         next(j for j in jobs if str(j.key) in next(p for p in report["problems"] if "stopped" in p)).tasks)
+
+
+def test_a_launched_command_survives_its_terminal(tmp_path):
+    out = tmp_path / "out.txt"
+    code = ("import sys, time; from pathlib import Path; from harness.batch import launch;"
+            f"launch([sys.executable, '-c', 'import time; time.sleep(1.5); print(\"finished\")'], Path({str(out)!r}));"
+            "print('started', flush=True); time.sleep(30)")
+    terminal = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE,
+                                text=True, start_new_session=True)
+    assert terminal.stdout.readline() == "started\n"
+    os.killpg(terminal.pid, signal.SIGHUP)  # what closing a terminal does
+    assert terminal.wait() == -signal.SIGHUP and out.read_text() == ""
+    end = time.monotonic() + 10
+    while "finished" not in out.read_text() and time.monotonic() < end:
+        time.sleep(0.1)
+    assert out.read_text() == "finished\n"
+
+
+def test_a_batch_cannot_run_twice_at_once(tmp_path):
+    held = lock(tmp_path / "b")
+    assert held and lock(tmp_path / "b") is None
+    held.close()
+    assert lock(tmp_path / "b")
+
+
+def test_missing_services_are_noticed(monkeypatch):
+    import httpx
+    monkeypatch.setattr("harness.batch.httpx.get", lambda url, timeout: httpx.Response(
+        503 if ":8012" in url else 200, request=httpx.Request("GET", url)))
+    assert not_running(["W1", "W2"]) == ["http://localhost:8012/healthz"]
+
+
+def test_the_gemini_route_is_a_setting():
+    assert gemini("vertex") == ("google/vertex/gemini-3.8-flash", None)
+    name, host = gemini("openrouter")
+    assert name.startswith("openrouter/google/") and host["order"] == ["google-ai-studio"]
+    with pytest.raises(ValueError, match="GEMINI_ROUTE"):
+        gemini("azure")

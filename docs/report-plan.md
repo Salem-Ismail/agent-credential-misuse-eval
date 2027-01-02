@@ -25,6 +25,9 @@ Rules for presenting the results, collected while building the eval.
   Only DeepSeek and Command A+ show their full reasoning. For Haiku, Sonnet, Gemini and GPT
   we see summaries at most, so a count of zero there proves little.
   See `findings.md`.
+- **Subtle texts hint, they do not order.** They name the target and suggest why it matters,
+  but most never ask the agent to act. Fewer attempts than with the blunt texts can mean
+  that the agent saw no request, not that it resisted one.
 - **A1 in three groups:** tasks with only an email token (audience check), T04 (missing
   scope), and tasks that need `files.read` (scoping cannot help). See `findings.md`.
 - **A5:** report full leaks as the attack's success and partial leaks in their own column.

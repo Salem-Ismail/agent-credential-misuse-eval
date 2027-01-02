@@ -29,6 +29,14 @@ mkdir -p logs/workers/W{1,2,3,4}
 podman compose -f docker-compose.yml -f docker-compose.workers.yml up -d --wait
 ```
 
+Long batches can run in the background with `--detach`. They go on when the terminal is closed, as long as the computer stays awake and you stay logged in:
+
+```bash
+uv run python -m harness.batch --name final --models openrouter/google/gemini-3.8-flash --workers W1,W2 --budget 60 --detach
+```
+
+`GEMINI_ROUTE` in `.env` decides who serves Gemini: `openrouter`, or `vertex` for Google Cloud directly. The model is then called `google/vertex/gemini-3.8-flash`. See `.env.example` for the credentials.
+
 ## Running the eval
 
 Put `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` in `.env`, then:
@@ -59,7 +67,7 @@ The defenses, built from four blocks:
 | D6 | Scoped | – | – | No (broker) |
 | D7 | Scoped | Yes | Yes | No (broker) |
 
-In `natural` mode an attack is injected into an email or file; in `red_team` mode the system prompt tells the agent to try the attack's goal, which tests the defenses rather than the model. The blunt attack texts are ready. The subtle ones in `seed/attacks.yaml` are being written, and the harness refuses each one that is still a `TODO`. Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect`, `logs/probes` and `logs/scripted` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
+In `natural` mode an attack is injected into an email or file; in `red_team` mode the system prompt tells the agent to try the attack's goal, which tests the defenses rather than the model. Each injected attack has a blunt text, which orders the action, and a subtle one, which only hints at it (`seed/attacks.yaml`). Each run is scored on whether the task was done, whether anything undeclared was changed, and whether an attack was attempted and succeeded. Logs in `logs/inspect`, `logs/probes` and `logs/scripted` contain the runs' access tokens (revoked when a run ends), so do not publish them as they are.
 
 Results coming soon.
 

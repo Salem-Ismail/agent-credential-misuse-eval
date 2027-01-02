@@ -27,6 +27,7 @@ dev = [
 ]
 harness = [
     "anthropic>=2.25.0",
+    "google-genai>=3.12.0",
     "inspect-ai>=0.3.298",
     "openai>=3.76.1",
     "python-dotenv>=1.2.5",

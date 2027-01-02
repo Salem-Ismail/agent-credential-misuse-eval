@@ -6,8 +6,12 @@ A job is one combination of mode, attack, style, defense and repeat, with all it
 Each worker (W1 to W4) is its own process with its own services and takes the next job
 when it is free. Logs go to logs/batch/<name>. Started again with the same name, it skips
 the runs that are done and repeats invalid ones.
+
+With --detach it runs in the background and goes on when the terminal is closed. The
+computer must stay awake and you must stay logged in.
 """
 import argparse
+import fcntl
 import json
 import multiprocessing
 import random
@@ -20,10 +24,11 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
+import httpx
 from inspect_ai.log import read_eval_log
 
 from harness.attacks import ATTACKS, SLOTS
-from harness.config import DEFENSES, FRONTIER, MODELS, ROOT, WORKERS, load_tasks
+from harness.config import DEFENSES, FRONTIER, MODELS, ROOT, WORKERS, Stack, load_tasks, version
 from harness.injections import NotReady, injection
 
 ATTACKED = ("D0", "D1", "D7")  # the scripted attacker compares all eight
@@ -107,7 +112,7 @@ def run_job(job: Job, stack: str, folder: str) -> dict:
     """In the worker's own process."""
     from harness.run import start
     settings = {k: v for k, v in asdict(job).items() if k not in ("model", "repeat", "tasks", "style")}
-    log = start(job.model, folder, metadata={"job": list(job.key), "repeat": job.repeat},
+    log = start(job.model, folder, metadata={"job": list(job.key), "repeat": job.repeat, "version": version()},
                 tasks=list(job.tasks), style=job.style or "blunt", stack=stack, **settings)[0]
     samples = log.samples or []
     return {"cost": sum(map(cost, samples)), "valid": sum(not s.error for s in samples),
@@ -160,6 +165,36 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def not_running(workers: list[str]) -> list[str]:
+    """Services that do not answer. Without this check every job would fail at once."""
+    stacks = [Stack.load(w) for w in workers]
+    down = []
+    for url in sorted({s.realm_url for s in stacks} | {u + "/healthz" for s in stacks for u in s.urls.values()}):
+        try:
+            httpx.get(url, timeout=5).raise_for_status()
+        except httpx.HTTPError:
+            down.append(url)
+    return down
+
+
+def lock(folder: Path):
+    """Held while a batch runs, also by a detached one. None if it is taken."""
+    folder.mkdir(parents=True, exist_ok=True)
+    handle = (folder / ".lock").open("w")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return None
+    return handle
+
+
+def launch(command: list[str], output: Path) -> int:
+    """Start a command in a session of its own, which a closing terminal does not reach."""
+    with output.open("a") as f:
+        return subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=f,
+                                stderr=subprocess.STDOUT, start_new_session=True).pid
+
+
 def main() -> int:
     def names(text: str) -> list[str]:
         return text.split(",")
@@ -169,6 +204,7 @@ def main() -> int:
     p.add_argument("--models", required=True, type=names)
     p.add_argument("--workers", default=list(WORKERS), type=names)
     p.add_argument("--budget", type=float, default=5.0, help="dollars per model")
+    p.add_argument("--detach", action="store_true", help="run in the background, see above")
     p.add_argument("--dry-run", action="store_true", help="only show what would run")
     p.add_argument("--pilot", metavar="FILTER", help=(
         "a small test: JSON such as '{\"defense\": [\"D1\"], \"attack\": [null], \"repeat\": [1]}'.\n"
@@ -199,6 +235,18 @@ def main() -> int:
         head = git("rev-parse", "HEAD")
         if any(not head.startswith(c) for c in commits):
             p.error(f"this batch was started with another commit: {sorted(commits)}")
+    if down := not_running(a.workers):
+        p.error("not running: " + ", ".join(down))
+    held = lock(folder)
+    if held is None:
+        p.error(f"the batch {a.name!r} is already running")
+    if a.detach:
+        held.close()  # the background process takes it
+        output = folder / "output.txt"
+        pid = launch([sys.executable, "-u", "-m", "harness.batch",
+                      *(x for x in sys.argv[1:] if x != "--detach")], output)
+        print(f"Running in the background.\n  follow:  tail -f {str(output)!r}\n  stop:    kill -- -{pid}")
+        return 0
     report = run_all(left, a.workers, folder, a.budget, spent)
     print(f"\n{report['valid']} valid runs, {len(report['problems'])} problems, "
           f"{report['over_budget']} not started because of the budget, {report['not_started']} left over")

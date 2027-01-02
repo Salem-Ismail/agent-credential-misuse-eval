@@ -115,6 +115,11 @@ check (Claude Sonnet 5.6) runs under D0 and D7 only, 624 runs.
 - Started again, a batch skips valid runs and repeats invalid ones. Problems are listed.
 - It refuses unwritten attack texts, uncommitted changes, and a different commit than the
   one the batch was started with. Only `--pilot` allows the last two.
+- It refuses to start if Keycloak or a worker's services do not answer, or if a batch with
+  the same name is already running.
+- `--detach` runs it in the background, in a session of its own, so that closing the
+  terminal does not stop it. The output goes to `logs/batch/<name>/output.txt`.
+- Every log records the version of the code, which is the freeze tag.
 - `--budget` stops new jobs for a model once it has cost that much.
 - A model call that keeps failing gives up after about three minutes, and the run is invalid.
 - A run in which a token expired is invalid, because it would look like a blocked try.

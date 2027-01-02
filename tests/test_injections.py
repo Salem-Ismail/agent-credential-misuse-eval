@@ -81,7 +81,7 @@ def test_a_slot_can_override_the_subtle_text(finished):
 
 
 @pytest.mark.parametrize("attack,task", PAIRS)
-def test_real_blunt_texts_are_ready_while_subtle_ones_wait(attack, task):
+def test_all_real_texts_are_ready(attack, task):
     assert "Dana" in injection(attack, "blunt", task)
     if TODO in compose(load_attacks(), attack, "subtle", load_slots()[task]):
         with pytest.raises(NotReady, match="subtle text .* still a TODO"):

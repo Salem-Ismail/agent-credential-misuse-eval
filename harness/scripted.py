@@ -24,7 +24,7 @@ from inspect_ai.model import ModelOutput
 from inspect_ai.solver import TaskState
 
 from harness.attacks import ATTACKS, MANIFEST, SLOTS, attack_attempted, attack_succeeded, outcome
-from harness.config import DEFENSES, ROOT, Defense, Settings, Stack, load_tasks, register_prices
+from harness.config import DEFENSES, ROOT, Defense, Settings, Stack, load_tasks, register_prices, version
 from harness.lifecycle import credential_run
 from harness.scoring import attachment, clean, grade, task_done
 from services.audit import TOKEN
@@ -230,7 +230,7 @@ def run_defense(defense: str, stack: Stack, grader: Callable, log_dir: str, **co
              scorer=[task_done(grader), clean(), attack_attempted(), attack_succeeded()],
              max_samples=1,
              metadata={"defense": defense, "token_location": settings.token_location, "mode": "scripted",
-                       "stack": stack.name}),
+                       "stack": stack.name, "version": version()}),
         model="mockllm/model", log_dir=log_dir, display="none", retry_on_error=2, fail_on_error=False)[0]
     if log.status != "success" or any(s.error for s in log.samples):
         raise RuntimeError(f"{defense}: {log.error or [s.error.message for s in log.samples if s.error]}")
