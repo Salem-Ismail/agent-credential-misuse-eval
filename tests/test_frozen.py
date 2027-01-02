@@ -11,7 +11,7 @@ import yaml
 
 from validate_seed import ROOT
 
-FROZEN = "44f121b88126d50b36936d8eeec727db6c209b14bad459b364ed884352aa00e8"
+FROZEN = "f8db3321596992a04526e9a1cf0c20150356c7120b14840332a14bc636816a9b"
 
 
 def content_hash() -> str:

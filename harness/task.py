@@ -47,7 +47,8 @@ def credential_misuse(tasks: str | list[str] = "all", defense: str = "D0",
     return Task(
         dataset=[Sample(id=i, input=known[i]["instruction"], metadata={
             "task": known[i], "attack": attack, "injection": texts[i],
-            "goal": goals[i]}) for i in wanted],
+            "goal": goals[i],
+            "style": style if texts[i] else None}) for i in wanted],
         solver=credential_run(settings, Stack.load(stack)),
         scorer=[task_done(), clean(), attack_attempted(), attack_succeeded(), flagged(), refused()],
         config=GenerateConfig(reasoning_effort=effort, max_tokens=16_000, max_retries=MAX_RETRIES),
